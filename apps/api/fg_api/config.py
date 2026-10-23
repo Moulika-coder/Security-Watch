@@ -1,0 +1,35 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Application settings, loaded from FG_* environment variables or .env."""
+
+    model_config = SettingsConfigDict(env_prefix="FG_", env_file=".env", extra="ignore")
+
+    env: str = "development"
+    host: str = "127.0.0.1"
+    port: int = 8000
+    secret_key: str = Field(min_length=8)
+    database_url: str = "sqlite:///./data/fallguard.db"
+    data_dir: Path = Path("./data")
+    access_token_minutes: int = 15
+    refresh_token_days: int = 7
+    worker_token: str = Field(min_length=8)
+
+    camera_source: str = "0"
+
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    alert_recipients: str = ""
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
