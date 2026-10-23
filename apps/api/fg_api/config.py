@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     env: str = "development"
     host: str = "127.0.0.1"
     port: int = 8000
-    secret_key: str = Field(min_length=8)
+    secret_key: str = Field(min_length=32)
     database_url: str = "sqlite:///./data/fallguard.db"
     data_dir: Path = Path("./data")
     access_token_minutes: int = 15

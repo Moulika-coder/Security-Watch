@@ -1,0 +1,98 @@
+from datetime import datetime
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+from fg_api.models import Role
+
+Password = Annotated[str, Field(min_length=10, max_length=128)]
+
+
+class ORMModel(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+# --- auth ---
+class LoginRequest(BaseModel):
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=128)
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str
+
+
+class TokenPair(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(max_length=128)
+    new_password: Password
+
+
+# --- users ---
+class UserOut(ORMModel):
+    id: int
+    email: str
+    full_name: str
+    role: Role
+    is_active: bool
+    created_at: datetime
+
+
+class UserCreate(BaseModel):
+    email: EmailStr
+    full_name: str = Field(min_length=1, max_length=120)
+    password: Password
+    role: Role = Role.operator
+
+
+class UserUpdate(BaseModel):
+    full_name: str | None = Field(default=None, min_length=1, max_length=120)
+    role: Role | None = None
+    is_active: bool | None = None
+    password: Password | None = None
+
+
+# --- cameras ---
+class CameraBase(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    location: str = Field(default="", max_length=120)
+    enabled: bool = True
+    sensitivity: int = Field(default=5, ge=1, le=10)
+    fall_hold_seconds: float = Field(default=3.0, ge=1.0, le=30.0)
+
+
+class CameraCreate(CameraBase):
+    source: str = Field(min_length=1, max_length=500, description="Device index or rtsp:// URL")
+
+
+class CameraUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    location: str | None = Field(default=None, max_length=120)
+    enabled: bool | None = None
+    sensitivity: int | None = Field(default=None, ge=1, le=10)
+    fall_hold_seconds: float | None = Field(default=None, ge=1.0, le=30.0)
+    source: str | None = Field(default=None, min_length=1, max_length=500)
+
+
+class CameraOut(CameraBase, ORMModel):
+    id: int
+    source_hint: str
+    created_at: datetime
+
+
+# --- app settings ---
+class AppSettings(BaseModel):
+    alert_recipients: list[EmailStr] = []
+    retention_days: int = Field(default=30, ge=1, le=3650)
+    face_match_threshold: float = Field(default=0.363, ge=0.0, le=1.0)
+
+
+class AppSettingsUpdate(BaseModel):
+    alert_recipients: list[EmailStr] | None = None
+    retention_days: int | None = Field(default=None, ge=1, le=3650)
+    face_match_threshold: float | None = Field(default=None, ge=0.0, le=1.0)

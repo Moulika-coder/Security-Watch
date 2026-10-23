@@ -1,0 +1,84 @@
+from urllib.parse import urlsplit
+
+from fastapi import APIRouter, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from fg_api.deps import AdminUser, CurrentUser, DbSession, audit
+from fg_api.models import Camera
+from fg_api.schemas import CameraCreate, CameraOut, CameraUpdate
+from fg_api.security import decrypt_secret, encrypt_secret
+
+router = APIRouter(prefix="/cameras", tags=["cameras"])
+
+
+def mask_source(source: str) -> str:
+    """Describe a camera source without exposing credentials embedded in a URL."""
+    parts = urlsplit(source)
+    if not parts.scheme or not parts.hostname:
+        return source
+    port = f":{parts.port}" if parts.port else ""
+    return f"{parts.scheme}://{parts.hostname}{port}{parts.path}"
+
+
+def to_out(camera: Camera) -> CameraOut:
+    return CameraOut(
+        **{c: getattr(camera, c) for c in CameraOut.model_fields if c != "source_hint"},
+        source_hint=mask_source(decrypt_secret(camera.source_encrypted)),
+    )
+
+
+def _get_or_404(db: DbSession, camera_id: int) -> Camera:
+    camera = db.get(Camera, camera_id)
+    if camera is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Camera not found")
+    return camera
+
+
+def _commit(db: DbSession) -> None:
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Camera name already in use") from None
+
+
+@router.get("", response_model=list[CameraOut])
+def list_cameras(_: CurrentUser, db: DbSession) -> list[CameraOut]:
+    return [to_out(c) for c in db.scalars(select(Camera).order_by(Camera.id))]
+
+
+@router.get("/{camera_id}", response_model=CameraOut)
+def get_camera(camera_id: int, _: CurrentUser, db: DbSession) -> CameraOut:
+    return to_out(_get_or_404(db, camera_id))
+
+
+@router.post("", response_model=CameraOut, status_code=status.HTTP_201_CREATED)
+def create_camera(body: CameraCreate, admin: AdminUser, db: DbSession) -> CameraOut:
+    data = body.model_dump(exclude={"source"})
+    camera = Camera(**data, source_encrypted=encrypt_secret(body.source))
+    db.add(camera)
+    audit(db, admin, "camera_create", body.name)
+    _commit(db)
+    return to_out(camera)
+
+
+@router.patch("/{camera_id}", response_model=CameraOut)
+def update_camera(camera_id: int, body: CameraUpdate, admin: AdminUser, db: DbSession) -> CameraOut:
+    camera = _get_or_404(db, camera_id)
+    changes = body.model_dump(exclude_unset=True, exclude_none=True)
+    if "source" in changes:
+        camera.source_encrypted = encrypt_secret(changes.pop("source"))
+    for field, value in changes.items():
+        setattr(camera, field, value)
+    audit(db, admin, "camera_update", camera.name)
+    _commit(db)
+    return to_out(camera)
+
+
+@router.delete("/{camera_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_camera(camera_id: int, admin: AdminUser, db: DbSession) -> None:
+    camera = _get_or_404(db, camera_id)
+    audit(db, admin, "camera_delete", camera.name)
+    db.delete(camera)
+    db.commit()
