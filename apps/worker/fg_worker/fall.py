@@ -95,9 +95,7 @@ class FallDetector:
         self._hold = hold_seconds
         self._people: dict[int, _PersonState] = {}
 
-    def update(
-        self, tracks: list[Track], t: float, frame_size: tuple[int, int]
-    ) -> list[FallEvent]:
+    def update(self, tracks: list[Track], t: float, frame_size: tuple[int, int]) -> list[FallEvent]:
         width, height = frame_size
         events: list[FallEvent] = []
         for track in tracks:

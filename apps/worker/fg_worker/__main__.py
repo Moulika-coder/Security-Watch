@@ -1,7 +1,8 @@
 """Worker entry point.
 
-  python -m fg_worker run                 # watch the API-configured camera, report falls
-  python -m fg_worker watch --seconds 30  # local check: no API, prints detections and falls
+python -m fg_worker run                 # watch the API-configured camera, report falls
+python -m fg_worker watch --seconds 30  # local check: no API, prints detections and falls
+python -m fg_worker identify --seconds 20  # check face recognition against the API's people
 """
 
 import argparse
@@ -11,8 +12,10 @@ from pathlib import Path
 
 import cv2
 
-from fg_worker import draw, pipeline, service
+from fg_worker import capture, draw, pipeline, service
+from fg_worker.api_client import ApiClient
 from fg_worker.config import WorkerSettings
+from fg_worker.faces import FaceEngine
 from fg_worker.fall import FallDetector
 
 
@@ -51,11 +54,34 @@ def _watch(args: argparse.Namespace, settings: WorkerSettings, stop: threading.E
     )
 
 
+def _identify(args: argparse.Namespace, settings: WorkerSettings, stop: threading.Event) -> None:
+    """Print who the webcam sees, with similarity scores, to check enrolment and the threshold."""
+    client = ApiClient(settings.api_url, settings.worker_token)
+    gallery = client.face_gallery()
+    engine = FaceEngine(settings.face_detector_model, settings.face_recognizer_model)
+    print(f"Gallery: {len(gallery)} enrolled people. Looking at the camera...")
+    seen, started = 0, None
+    for ts, frame in capture.frames(args.source or settings.camera_source, stop):
+        started = started or ts
+        if ts - started >= args.seconds:
+            break
+        for face in engine.detect(frame):
+            seen += 1
+            ranked = gallery.ranked(engine.embed(frame, face))
+            match = gallery.match(engine.embed(frame, face))
+            scores = ", ".join(f"{n}={s:.2f}" for _, n, s in ranked[:3]) or "no one enrolled"
+            print(f"face {int(face.w)}px -> {match.name if match else 'UNKNOWN'}  [{scores}]")
+    print(f"faces seen: {seen}")
+
+
 def main() -> int:
     settings = WorkerSettings()
     parser = argparse.ArgumentParser(prog="fg_worker")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("run", help="watch the camera configured in the API and report falls")
+    identify = sub.add_parser("identify", help="show who the camera recognises (needs the API)")
+    identify.add_argument("--source")
+    identify.add_argument("--seconds", type=float, default=15)
     watch = sub.add_parser("watch", help="local check without the API")
     watch.add_argument("--source", help="camera index or URL (default: FG_CAMERA_SOURCE)")
     watch.add_argument("--seconds", type=float, default=0, help="stop after N seconds")
@@ -69,6 +95,8 @@ def main() -> int:
     try:
         if args.command == "run":
             service.run_service(settings, stop)
+        elif args.command == "identify":
+            _identify(args, settings, stop)
         else:
             _watch(args, settings, stop)
     except KeyboardInterrupt:

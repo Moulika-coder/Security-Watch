@@ -101,6 +101,8 @@ class IncidentOut(ORMModel):
     status: IncidentStatus
     detected_at: datetime
     has_snapshot: bool
+    person_id: int | None
+    person_name: str | None
     acknowledged_by_id: int | None
     acknowledged_at: datetime | None
     resolved_at: datetime | None
@@ -114,6 +116,51 @@ class IncidentAction(BaseModel):
 class IncidentPage(BaseModel):
     items: list[IncidentOut]
     total: int
+
+
+# --- people / faces ---
+class PersonCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    notes: str = Field(default="", max_length=300)
+    consent: bool = False
+
+
+class PersonUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    notes: str | None = Field(default=None, max_length=300)
+    consent: bool | None = None
+
+
+class PersonOut(ORMModel):
+    id: int
+    name: str
+    notes: str
+    consent: bool
+    consent_at: datetime | None
+    sample_count: int
+    created_at: datetime
+
+
+class RejectedPhoto(BaseModel):
+    filename: str
+    reason: str
+
+
+class EnrollResult(BaseModel):
+    accepted: int
+    rejected: list[RejectedPhoto]
+    sample_count: int
+
+
+class GalleryPerson(BaseModel):
+    person_id: int
+    name: str
+    embeddings: list[list[float]]
+
+
+class FaceGalleryOut(BaseModel):
+    threshold: float
+    people: list[GalleryPerson]
 
 
 class WorkerCameraConfig(BaseModel):

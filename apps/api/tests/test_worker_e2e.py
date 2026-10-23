@@ -37,3 +37,31 @@ def test_fall_flows_from_worker_to_api_incident_list(client, admin_headers):
     assert incident["detected_at"].startswith("2026-03-04T12:00")
     snap = client.get(f"/api/v1/incidents/{incident['id']}/snapshot", headers=admin_headers)
     assert snap.content == JPEG
+
+
+def test_enrolled_person_is_recognised_and_named_on_the_incident(client, admin_headers):
+    import numpy as np
+    from fg_api.routers import people
+    from fg_worker.faces import FaceGallery
+    from test_people import GOOD, FakeEngine, add_person, enroll, photo
+
+    client.app.dependency_overrides[people.get_engine] = FakeEngine
+    asha = add_person(client, admin_headers, "Asha")
+    enroll(client, admin_headers, asha, photo(GOOD, 5))
+    cam = client.post("/api/v1/cameras", headers=admin_headers, json={"name": "C", "source": "0"})
+
+    api = ApiClient("http://testserver", get_settings().worker_token, client=client)
+    gallery: FaceGallery = api.face_gallery()
+    same_face = np.zeros(128, dtype=np.float32)
+    same_face[5] = 1.0
+    match = gallery.match(same_face)
+    assert match is not None and match.name == "Asha"
+    other_face = np.zeros(128, dtype=np.float32)
+    other_face[9] = 1.0
+    assert gallery.match(other_face) is None
+
+    reporter = IncidentReporter(api, cam.json()["id"], attempts=1)
+    reporter.submit(datetime(2026, 3, 4, 12, 0, tzinfo=UTC), JPEG, match.person_id)
+    reporter.close(timeout_s=10)
+    incident = client.get("/api/v1/incidents", headers=admin_headers).json()["items"][0]
+    assert incident["person_name"] == "Asha" and incident["person_id"] == asha

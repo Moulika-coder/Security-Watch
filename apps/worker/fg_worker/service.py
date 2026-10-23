@@ -9,11 +9,14 @@ import httpx
 from fg_worker import draw, pipeline
 from fg_worker.api_client import ApiClient
 from fg_worker.config import WorkerSettings
+from fg_worker.faces import FaceEngine, FaceGallery
 from fg_worker.fall import FallDetector, FallEvent
+from fg_worker.identity import IdentityResolver
 
 log = logging.getLogger("fg_worker")
 
 CONFIG_RETRY_S = 5.0
+GALLERY_REFRESH_S = 60.0
 
 
 class IncidentReporter:
@@ -26,12 +29,12 @@ class IncidentReporter:
         self._camera_id = camera_id
         self._attempts = attempts
         self._base_delay = base_delay_s
-        self._queue: queue.Queue[tuple[datetime, bytes] | None] = queue.Queue()
+        self._queue: queue.Queue[tuple[datetime, bytes, int | None] | None] = queue.Queue()
         self._thread = threading.Thread(target=self._loop, name="incident-reporter", daemon=True)
         self._thread.start()
 
-    def submit(self, detected_at: datetime, jpeg: bytes) -> None:
-        self._queue.put((detected_at, jpeg))
+    def submit(self, detected_at: datetime, jpeg: bytes, person_id: int | None = None) -> None:
+        self._queue.put((detected_at, jpeg, person_id))
 
     def close(self, timeout_s: float = 30.0) -> None:
         """Finish sending queued incidents (bounded by timeout), then stop."""
@@ -42,10 +45,10 @@ class IncidentReporter:
         while (item := self._queue.get()) is not None:
             self._send(*item)
 
-    def _send(self, detected_at: datetime, jpeg: bytes) -> None:
+    def _send(self, detected_at: datetime, jpeg: bytes, person_id: int | None) -> None:
         for attempt in range(1, self._attempts + 1):
             try:
-                self._client.report_fall(self._camera_id, detected_at, jpeg)
+                self._client.report_fall(self._camera_id, detected_at, jpeg, person_id)
                 log.info("Fall reported for camera %s", self._camera_id)
                 return
             except httpx.HTTPError as exc:
@@ -65,6 +68,41 @@ def _fetch_config(client: ApiClient, camera_id: int, stop: threading.Event):
     return None
 
 
+def _start_gallery_refresh(
+    client: ApiClient, resolver: IdentityResolver, stop: threading.Event
+) -> None:
+    """Keep the resolver's gallery current as people are enrolled or removed."""
+
+    def loop() -> None:
+        while not stop.wait(GALLERY_REFRESH_S):
+            try:
+                resolver.set_gallery(client.face_gallery())
+            except httpx.HTTPError as exc:
+                log.warning("Could not refresh the face gallery: %s", exc)
+
+    threading.Thread(target=loop, name="gallery-refresh", daemon=True).start()
+
+
+def build_resolver(
+    settings: WorkerSettings, client: ApiClient, stop: threading.Event
+) -> IdentityResolver | None:
+    """Face recognition is optional: without models or gallery the worker still detects falls."""
+    try:
+        engine = FaceEngine(settings.face_detector_model, settings.face_recognizer_model)
+    except FileNotFoundError as exc:
+        log.warning("Face recognition disabled: %s", exc)
+        return None
+    try:
+        gallery = client.face_gallery()
+    except httpx.HTTPError as exc:
+        log.warning("Could not load the face gallery yet (%s); starting empty", exc)
+        gallery = FaceGallery([])
+    resolver = IdentityResolver(engine, gallery)
+    _start_gallery_refresh(client, resolver, stop)
+    log.info("Face recognition on (%s enrolled people)", len(gallery))
+    return resolver
+
+
 def run_service(settings: WorkerSettings, stop: threading.Event) -> None:
     """Watch the configured camera and report falls to the API until stopped."""
     client = ApiClient(settings.api_url, settings.worker_token)
@@ -79,20 +117,26 @@ def run_service(settings: WorkerSettings, stop: threading.Event) -> None:
         log.info("Watching camera %s (sensitivity %s)", config.name, config.sensitivity)
         reporter = IncidentReporter(client, config.id)
         detector = FallDetector(config.sensitivity, config.fall_hold_seconds)
+        resolver = build_resolver(settings, client, stop)
 
         def on_fall(result: pipeline.FrameResult, event: FallEvent) -> None:
+            person = resolver.identity(event.track_id) if resolver else None
+            log.info("Fall detected: %s", person.name if person else "unknown person")
             image = draw.annotate(result.frame, result.tracks, frozenset({event.track_id}))
             ok, jpeg = cv2.imencode(".jpg", image)
             if ok:
-                reporter.submit(datetime.now(UTC), jpeg.tobytes())
+                reporter.submit(
+                    datetime.now(UTC), jpeg.tobytes(), person.person_id if person else None
+                )
 
-        pipeline.run(
-            config.source,
-            pipeline.fall_handler(detector, on_fall),
-            stop,
-            settings.pose_model,
-            settings.process_fps,
-        )
+        check_falls = pipeline.fall_handler(detector, on_fall)
+
+        def on_result(result: pipeline.FrameResult) -> None:
+            if resolver:
+                resolver.update(result.frame, result.tracks, result.timestamp_s)
+            check_falls(result)
+
+        pipeline.run(config.source, on_result, stop, settings.pose_model, settings.process_fps)
     finally:
         if reporter:
             reporter.close()

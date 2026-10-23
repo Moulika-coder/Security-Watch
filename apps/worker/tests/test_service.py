@@ -73,3 +73,29 @@ def test_fall_handler_fires_callback_with_frame_dimensions():
     for t, cx, cy, angle in standing(0, 3) + drop(3, 0.5) + lying(3.5, 5):
         handle(pipeline.FrameResult(t, frame, [make_track(cx, cy, angle)]))
     assert fired == [1]
+
+
+def test_face_gallery_parsed_into_a_matcher():
+    payload = {
+        "threshold": 0.5,
+        "people": [{"person_id": 3, "name": "Asha", "embeddings": [[1.0, 0.0, 0.0]]}],
+    }
+    gallery = make_client(lambda r: httpx.Response(200, json=payload)).face_gallery()
+    assert len(gallery) == 1
+    match = gallery.match(np.array([0.9, 0.1, 0.0], dtype=np.float32))
+    assert match is not None and (match.person_id, match.name) == (3, "Asha")
+    assert gallery.match(np.array([0.0, 1.0, 0.0], dtype=np.float32)) is None
+
+
+def test_report_fall_includes_person_id_only_when_known():
+    bodies = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        bodies.append(request.read())
+        return httpx.Response(201, json={})
+
+    client = make_client(handler)
+    client.report_fall(1, NOW, b"\xff\xd8\xff", person_id=9)
+    client.report_fall(1, NOW, b"\xff\xd8\xff")
+    assert b'name="person_id"' in bodies[0] and b"\r\n9\r\n" in bodies[0]
+    assert b'name="person_id"' not in bodies[1]

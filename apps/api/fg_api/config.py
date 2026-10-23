@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     worker_token: str = Field(min_length=8)
 
     camera_source: str = "0"
+    face_detector_model: Path = Path("models/face_detection_yunet_2023mar.onnx")
+    face_recognizer_model: Path = Path("models/face_recognition_sface_2021dec.onnx")
 
     smtp_host: str = ""
     smtp_port: int = 587

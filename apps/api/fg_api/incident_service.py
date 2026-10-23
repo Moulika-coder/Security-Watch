@@ -5,7 +5,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from fg_api.config import get_settings
-from fg_api.models import Camera, Incident
+from fg_api.models import Camera, Incident, Person
 
 MAX_SNAPSHOT_BYTES = 5 * 1024 * 1024
 _JPEG_MAGIC = b"\xff\xd8\xff"
@@ -30,7 +30,11 @@ def snapshot_path(incident: Incident) -> Path | None:
 
 
 def create_incident(
-    db: Session, camera: Camera, snapshot: bytes | None, detected_at: datetime | None = None
+    db: Session,
+    camera: Camera,
+    snapshot: bytes | None,
+    detected_at: datetime | None = None,
+    person_id: int | None = None,
 ) -> Incident:
     if snapshot is not None:
         if len(snapshot) > MAX_SNAPSHOT_BYTES:
@@ -41,7 +45,14 @@ def create_incident(
     if snapshot:
         filename = f"{uuid.uuid4().hex}.jpg"
         (snapshot_dir() / filename).write_bytes(snapshot)
-    incident = Incident(camera_id=camera.id, camera_name=camera.name, snapshot_file=filename)
+    person = db.get(Person, person_id) if person_id else None
+    incident = Incident(
+        camera_id=camera.id,
+        camera_name=camera.name,
+        snapshot_file=filename,
+        person_id=person.id if person else None,
+        person_name=person.name if person else None,
+    )
     if detected_at:
         incident.detected_at = detected_at
     db.add(incident)

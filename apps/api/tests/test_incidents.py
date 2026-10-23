@@ -127,4 +127,3 @@ def test_snapshot_filename_is_server_generated_and_contained(client, camera_id, 
     files = list((tmp_path / "snapshots").iterdir())
     assert len(files) == 1 and files[0].suffix == ".jpg" and len(files[0].stem) == 32
     assert incident_service.snapshot_dir() == tmp_path / "snapshots"
-

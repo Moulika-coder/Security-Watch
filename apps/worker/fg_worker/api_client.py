@@ -2,6 +2,9 @@ from dataclasses import dataclass
 from datetime import datetime
 
 import httpx
+import numpy as np
+
+from fg_worker.faces import FaceGallery
 
 
 @dataclass(frozen=True)
@@ -28,11 +31,30 @@ class ApiClient:
         res.raise_for_status()
         return CameraConfig(**res.json())
 
-    def report_fall(self, camera_id: int, detected_at: datetime, jpeg: bytes) -> None:
+    def face_gallery(self) -> FaceGallery:
+        res = self._http.get("/api/v1/worker/faces", headers=self._headers)
+        res.raise_for_status()
+        body = res.json()
+        people = [
+            (p["person_id"], p["name"], [np.array(e, dtype=np.float32) for e in p["embeddings"]])
+            for p in body["people"]
+        ]
+        return FaceGallery(people, body["threshold"])
+
+    def report_fall(
+        self,
+        camera_id: int,
+        detected_at: datetime,
+        jpeg: bytes,
+        person_id: int | None = None,
+    ) -> None:
+        data = {"camera_id": camera_id, "detected_at": detected_at.isoformat()}
+        if person_id is not None:
+            data["person_id"] = person_id
         res = self._http.post(
             "/api/v1/worker/incidents",
             headers=self._headers,
-            data={"camera_id": camera_id, "detected_at": detected_at.isoformat()},
+            data=data,
             files={"snapshot": ("snapshot.jpg", jpeg, "image/jpeg")},
         )
         res.raise_for_status()

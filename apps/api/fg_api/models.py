@@ -2,7 +2,7 @@ import enum
 from datetime import UTC, datetime
 
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from fg_api.db import Base
 
@@ -41,6 +41,33 @@ class Camera(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+class Person(Base):
+    """Someone enrolled for face recognition. Only consenting people can have face samples."""
+
+    __tablename__ = "people"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    notes: Mapped[str] = mapped_column(String(300), default="")
+    consent: Mapped[bool] = mapped_column(Boolean, default=False)
+    consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    embeddings: Mapped[list["FaceEmbedding"]] = relationship(
+        cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class FaceEmbedding(Base):
+    """An encrypted face feature vector. The source photo is never stored."""
+
+    __tablename__ = "face_embeddings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), index=True)
+    embedding_encrypted: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 class IncidentStatus(enum.StrEnum):
     open = "open"
     acknowledged = "acknowledged"
@@ -62,6 +89,11 @@ class Incident(Base):
     )
     detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
     snapshot_file: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    person_id: Mapped[int | None] = mapped_column(
+        ForeignKey("people.id", ondelete="SET NULL", name="fk_incidents_person_id_people"),
+        nullable=True,
+    )
+    person_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     acknowledged_by_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

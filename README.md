@@ -3,7 +3,7 @@
 Open-source (MIT) CCTV fall-detection and alert system. Detects people and falls from a camera,
 recognises enrolled people from a local database, and sends email alerts. Runs natively on Windows.
 
-> Status: Phase 4 (fall detection + incidents). Detection, recognition, alerts and the UI are built in later phases.
+> Status: Phase 5 (fall detection, incidents, face recognition). Email alerts and the web UI are built in later phases.
 
 ## Requirements
 - Windows 10/11, Python 3.11+, Node.js LTS, Git
@@ -31,6 +31,25 @@ Local check on the webcam, no API needed (Ctrl+C to stop; prints a line when a f
 ```
 Pose detection needs most of the body in view; a laptop camera at desk distance sees only head and shoulders.
 
+## Face models (for recognising people)
+Two small OpenCV model files, also in `models/` (Apache-2.0):
+```powershell
+$zoo = "https://github.com/opencv/opencv_zoo/raw/main/models"
+Invoke-WebRequest "$zoo/face_detection_yunet/face_detection_yunet_2023mar.onnx" -OutFile models\face_detection_yunet_2023mar.onnx
+Invoke-WebRequest "$zoo/face_recognition_sface/face_recognition_sface_2021dec.onnx" -OutFile models\face_recognition_sface_2021dec.onnx
+```
+Without them the worker still detects falls, it just reports "unknown person".
+
+## Enrolling people
+Admins manage people through the API (the UI comes later):
+1. `POST /api/v1/people` with `{"name": "Asha", "consent": true}`. Enrolment is refused unless consent is recorded.
+2. `POST /api/v1/people/{id}/faces` with 1-10 clear, single-face photos (multipart field `photos`; up to 20 samples per person). **The photos are never saved**, only an encrypted face vector per photo.
+3. Check it: `python -m fg_worker identify --seconds 15` prints who the camera sees and the similarity scores.
+
+Withdrawing consent (`PATCH` with `"consent": false`) or deleting a person erases their face data at once, and removes their name from past incidents. The worker reloads the enrolled people every minute.
+
+When a fall happens, the incident names the person if the worker had already recognised their face (a name needs two consecutive matching frames, and sticks to the tracked person even after they turn away or fall). Otherwise it is "unknown person".
+
 ## Running the detector
 1. Start the API (`scripts\start.ps1`), create an admin, and add a camera through the API (`POST /api/v1/cameras`, source `0` = laptop webcam). Note its id.
 2. Set `FG_CAMERA_ID` in `.env`, then `scripts\start-worker.ps1`. The worker reads the camera's sensitivity and hold time from the API at startup (restart it after changing them).
@@ -51,5 +70,12 @@ Pose detection needs most of the body in view; a laptop camera at desk distance 
 - `packages/design-tokens` - single source of design values (`tokens.json` -> `tokens.css`)
 
 ## Privacy and limits
-Face recognition is biometric processing: enrol only people who have consented. This is an
-assistive tool, not a certified safety or medical alarm.
+Face recognition is biometric processing: enrol only people who have consented, and check the
+law where you operate. Face data stays on your machine (encrypted embeddings, no photos).
+
+Recognition is a hint, not proof. Similarity above the threshold (default 0.363, adjustable in
+settings) counts as a match, and a close runner-up makes the result "unknown". Faces that are
+small, turned away, dark, or blurred are often missed. Accuracy on other people's faces and on
+CCTV-quality video has not been measured. Treat names in alerts as unverified.
+
+This is an assistive tool, not a certified safety or medical alarm.

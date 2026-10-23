@@ -5,12 +5,14 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile, status
+from sqlalchemy import select
 
-from fg_api import incident_service
+from fg_api import face_service, incident_service
 from fg_api.config import get_settings
 from fg_api.deps import DbSession
-from fg_api.models import Camera
-from fg_api.schemas import IncidentOut, WorkerCameraConfig
+from fg_api.models import Camera, Person
+from fg_api.routers.settings import load_settings
+from fg_api.schemas import FaceGalleryOut, GalleryPerson, IncidentOut, WorkerCameraConfig
 from fg_api.security import decrypt_secret
 
 
@@ -43,16 +45,38 @@ def camera_config(camera_id: int, db: DbSession) -> WorkerCameraConfig:
     )
 
 
+@router.get("/faces", response_model=FaceGalleryOut)
+def face_gallery(db: DbSession) -> FaceGalleryOut:
+    """Embeddings of consenting people, for the worker's in-memory matcher."""
+    people = db.scalars(select(Person).where(Person.consent).order_by(Person.id))
+    return FaceGalleryOut(
+        threshold=load_settings(db).face_match_threshold,
+        people=[
+            GalleryPerson(
+                person_id=p.id,
+                name=p.name,
+                embeddings=[
+                    face_service.unpack_embedding(e.embedding_encrypted).tolist()
+                    for e in p.embeddings
+                ],
+            )
+            for p in people
+            if p.embeddings
+        ],
+    )
+
+
 @router.post("/incidents", response_model=IncidentOut, status_code=status.HTTP_201_CREATED)
 async def report_incident(
     db: DbSession,
     camera_id: Annotated[int, Form()],
     detected_at: Annotated[datetime | None, Form()] = None,
+    person_id: Annotated[int | None, Form()] = None,
     snapshot: Annotated[UploadFile | None, File()] = None,
 ):
     camera = _camera_or_404(db, camera_id)
     data = await snapshot.read(incident_service.MAX_SNAPSHOT_BYTES + 1) if snapshot else None
     try:
-        return incident_service.create_incident(db, camera, data, detected_at)
+        return incident_service.create_incident(db, camera, data, detected_at, person_id)
     except incident_service.InvalidSnapshot as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None

@@ -45,7 +45,6 @@ def run(
         detector.close()
 
 
-
 def fall_handler(
     detector: FallDetector, on_fall: Callable[[FrameResult, FallEvent], None]
 ) -> Callable[[FrameResult], None]:
