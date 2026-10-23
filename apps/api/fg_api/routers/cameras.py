@@ -1,12 +1,13 @@
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, status
+from fg_worker import capture
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from fg_api.deps import AdminUser, CurrentUser, DbSession, audit
 from fg_api.models import Camera
-from fg_api.schemas import CameraCreate, CameraOut, CameraUpdate
+from fg_api.schemas import CameraCreate, CameraOut, CameraTestResult, CameraUpdate
 from fg_api.security import decrypt_secret, encrypt_secret
 
 router = APIRouter(prefix="/cameras", tags=["cameras"])
@@ -82,3 +83,12 @@ def delete_camera(camera_id: int, admin: AdminUser, db: DbSession) -> None:
     audit(db, admin, "camera_delete", camera.name)
     db.delete(camera)
     db.commit()
+
+
+@router.post("/{camera_id}/test", response_model=CameraTestResult)
+def test_camera(camera_id: int, _: AdminUser, db: DbSession) -> CameraTestResult:
+    camera = _get_or_404(db, camera_id)
+    ok, message, size = capture.probe(decrypt_secret(camera.source_encrypted))
+    return CameraTestResult(
+        ok=ok, message=message, width=size[0] if size else None, height=size[1] if size else None
+    )

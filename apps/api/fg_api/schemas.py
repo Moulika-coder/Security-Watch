@@ -85,6 +85,13 @@ class CameraOut(CameraBase, ORMModel):
     created_at: datetime
 
 
+class CameraTestResult(BaseModel):
+    ok: bool
+    message: str
+    width: int | None = None
+    height: int | None = None
+
+
 # --- app settings ---
 class AppSettings(BaseModel):
     alert_recipients: list[EmailStr] = []

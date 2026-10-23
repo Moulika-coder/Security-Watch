@@ -39,3 +39,18 @@ def test_source_is_encrypted_at_rest(client, admin_headers, db_factory):
     with db_factory() as db:
         stored = db.query(Camera).one().source_encrypted
     assert "secret" not in stored and "rtsp" not in stored
+
+
+def test_camera_test_endpoint(client, admin_headers, operator_headers, monkeypatch):
+    from fg_worker import capture
+
+    monkeypatch.setattr(capture, "probe", lambda source: (True, "Frame received", (640, 480)))
+    cid = client.post(CAMERAS, headers=admin_headers, json=CAM).json()["id"]
+    ok = client.post(f"{CAMERAS}/{cid}/test", headers=admin_headers)
+    assert ok.json() == {"ok": True, "message": "Frame received", "width": 640, "height": 480}
+    assert client.post(f"{CAMERAS}/{cid}/test", headers=operator_headers).status_code == 403
+    assert client.post(f"{CAMERAS}/999/test", headers=admin_headers).status_code == 404
+
+    monkeypatch.setattr(capture, "probe", lambda source: (False, "Could not open", None))
+    bad = client.post(f"{CAMERAS}/{cid}/test", headers=admin_headers).json()
+    assert bad["ok"] is False and bad["width"] is None
