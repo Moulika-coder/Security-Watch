@@ -5,5 +5,5 @@ $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
 if (-not (Test-Path ".env")) { throw "Missing .env - run scripts\setup.ps1 first." }
-& .\.venv\Scriptslembic upgrade head
+& .\.venv\Scripts\alembic upgrade head
 & .\.venv\Scripts\python -m uvicorn fg_api.main:app --host 127.0.0.1 --port 8000
