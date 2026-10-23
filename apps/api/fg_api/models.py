@@ -41,6 +41,39 @@ class Camera(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+class IncidentStatus(enum.StrEnum):
+    open = "open"
+    acknowledged = "acknowledged"
+    resolved = "resolved"
+    false_alarm = "false_alarm"
+
+
+class Incident(Base):
+    __tablename__ = "incidents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    camera_id: Mapped[int | None] = mapped_column(
+        ForeignKey("cameras.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    camera_name: Mapped[str] = mapped_column(String(80))  # kept if the camera is deleted
+    type: Mapped[str] = mapped_column(String(20), default="fall")
+    status: Mapped[IncidentStatus] = mapped_column(
+        String(20), default=IncidentStatus.open, index=True
+    )
+    detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
+    snapshot_file: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    acknowledged_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+
+    @property
+    def has_snapshot(self) -> bool:
+        return self.snapshot_file is not None
+
+
 class AppSetting(Base):
     __tablename__ = "app_settings"
 

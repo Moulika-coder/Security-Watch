@@ -3,7 +3,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from fg_api.models import Role
+from fg_api.models import IncidentStatus, Role
 
 Password = Annotated[str, Field(min_length=10, max_length=128)]
 
@@ -90,6 +90,39 @@ class CameraTestResult(BaseModel):
     message: str
     width: int | None = None
     height: int | None = None
+
+
+# --- incidents ---
+class IncidentOut(ORMModel):
+    id: int
+    camera_id: int | None
+    camera_name: str
+    type: str
+    status: IncidentStatus
+    detected_at: datetime
+    has_snapshot: bool
+    acknowledged_by_id: int | None
+    acknowledged_at: datetime | None
+    resolved_at: datetime | None
+    notes: str
+
+
+class IncidentAction(BaseModel):
+    notes: str = Field(default="", max_length=1000)
+
+
+class IncidentPage(BaseModel):
+    items: list[IncidentOut]
+    total: int
+
+
+class WorkerCameraConfig(BaseModel):
+    id: int
+    name: str
+    source: str
+    enabled: bool
+    sensitivity: int
+    fall_hold_seconds: float
 
 
 # --- app settings ---

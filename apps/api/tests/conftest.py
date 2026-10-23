@@ -5,7 +5,7 @@ os.environ.setdefault("FG_WORKER_TOKEN", "test-worker-token")
 
 import pytest
 from fastapi.testclient import TestClient
-from fg_api.db import Base, get_db
+from fg_api.db import Base, enable_sqlite_foreign_keys, get_db
 from fg_api.main import create_app
 from fg_api.models import Role, User
 from fg_api.security import hash_password
@@ -21,6 +21,7 @@ def db_factory():
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
+    enable_sqlite_foreign_keys(engine)
     Base.metadata.create_all(engine)
     return sessionmaker(bind=engine, expire_on_commit=False)
 

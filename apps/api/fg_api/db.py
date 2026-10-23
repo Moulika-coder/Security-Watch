@@ -11,16 +11,21 @@ class Base(DeclarativeBase):
     pass
 
 
+def enable_sqlite_foreign_keys(engine: Engine) -> None:
+    """SQLite ignores foreign-key actions (e.g. ON DELETE SET NULL) unless this is on."""
+
+    @event.listens_for(engine, "connect")
+    def _on_connect(dbapi_conn, _):
+        dbapi_conn.execute("PRAGMA foreign_keys=ON")
+
+
 @lru_cache
 def get_engine() -> Engine:
     url = get_settings().database_url
     is_sqlite = url.startswith("sqlite")
     engine = create_engine(url, connect_args={"check_same_thread": False} if is_sqlite else {})
     if is_sqlite:
-
-        @event.listens_for(engine, "connect")
-        def _enable_foreign_keys(dbapi_conn, _):
-            dbapi_conn.execute("PRAGMA foreign_keys=ON")
+        enable_sqlite_foreign_keys(engine)
 
     return engine
 

@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from fg_worker import capture
+from fg_worker.fall import FallDetector, FallEvent
 from fg_worker.pose import DEFAULT_MODEL, PoseDetector
 from fg_worker.tracker import IoUTracker
 from fg_worker.types import Track
@@ -43,3 +44,16 @@ def run(
     finally:
         detector.close()
 
+
+
+def fall_handler(
+    detector: FallDetector, on_fall: Callable[[FrameResult, FallEvent], None]
+) -> Callable[[FrameResult], None]:
+    """Adapt a FallDetector into a per-frame callback that calls `on_fall` for each fall."""
+
+    def handle(result: FrameResult) -> None:
+        height, width = result.frame.shape[:2]
+        for event in detector.update(result.tracks, result.timestamp_s, (width, height)):
+            on_fall(result, event)
+
+    return handle

@@ -1,0 +1,49 @@
+import uuid
+from datetime import datetime
+from pathlib import Path
+
+from sqlalchemy.orm import Session
+
+from fg_api.config import get_settings
+from fg_api.models import Camera, Incident
+
+MAX_SNAPSHOT_BYTES = 5 * 1024 * 1024
+_JPEG_MAGIC = b"\xff\xd8\xff"
+
+
+class InvalidSnapshot(ValueError):
+    pass
+
+
+def snapshot_dir() -> Path:
+    path = get_settings().data_dir / "snapshots"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def snapshot_path(incident: Incident) -> Path | None:
+    """Absolute path of the incident's snapshot, or None. The name is server-generated."""
+    if not incident.snapshot_file:
+        return None
+    path = snapshot_dir() / Path(incident.snapshot_file).name
+    return path if path.is_file() else None
+
+
+def create_incident(
+    db: Session, camera: Camera, snapshot: bytes | None, detected_at: datetime | None = None
+) -> Incident:
+    if snapshot is not None:
+        if len(snapshot) > MAX_SNAPSHOT_BYTES:
+            raise InvalidSnapshot("Snapshot too large")
+        if not snapshot.startswith(_JPEG_MAGIC):
+            raise InvalidSnapshot("Snapshot must be a JPEG image")
+    filename = None
+    if snapshot:
+        filename = f"{uuid.uuid4().hex}.jpg"
+        (snapshot_dir() / filename).write_bytes(snapshot)
+    incident = Incident(camera_id=camera.id, camera_name=camera.name, snapshot_file=filename)
+    if detected_at:
+        incident.detected_at = detected_at
+    db.add(incident)
+    db.commit()
+    return incident

@@ -11,3 +11,6 @@ class WorkerSettings(BaseSettings):
     camera_source: str = "0"
     pose_model: Path = Path("models/pose_landmarker_lite.task")
     process_fps: float = 10.0
+    api_url: str = "http://127.0.0.1:8000"
+    worker_token: str = ""
+    camera_id: int = 1
