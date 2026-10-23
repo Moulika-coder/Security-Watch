@@ -27,7 +27,7 @@ Invoke-WebRequest https://storage.googleapis.com/mediapipe-models/pose_landmarke
 ```
 Local check on the webcam, no API needed (Ctrl+C to stop; prints a line when a fall is detected):
 ```powershell
-.\.venv\Scripts\python -m fg_worker watch --seconds 30 --snapshot dataall.jpg
+.\.venv\Scripts\python -m fg_worker watch --seconds 30 --snapshot data\fall.jpg
 ```
 Pose detection needs most of the body in view; a laptop camera at desk distance sees only head and shoulders.
 
