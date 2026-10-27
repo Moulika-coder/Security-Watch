@@ -18,6 +18,7 @@ const themeless = [
   vars("radius", tokens.radius),
   vars("border", tokens.border),
   vars("shadow", tokens.shadow),
+  vars("layout", tokens.layout),
 ].join("\n");
 
 const css = `/* AUTO-GENERATED from tokens.json - do not edit. Run: npm run tokens */

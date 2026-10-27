@@ -3,7 +3,7 @@
 Open-source (MIT) CCTV fall-detection and alert system. Detects people and falls from a camera,
 recognises enrolled people from a local database, and sends email alerts. Runs natively on Windows.
 
-> Status: Phase 6 (fall detection, incidents, face recognition, email alerts). The web UI is built in later phases.
+> Status: Phase 7 (fall detection, incidents, face recognition, email alerts, web interface).
 
 ## Requirements
 - Windows 10/11, Python 3.11+, Node.js LTS, Git
@@ -18,6 +18,18 @@ Create the first administrator (prompts for a password, min 10 chars):
 .\.venv\Scripts\python -m fg_api.cli create-admin --email you@example.com
 ```
 Edit `.env` (see `.env.example`) to add your SMTP settings (see Email alerts below).
+Then open http://127.0.0.1:8000 and sign in (see Web interface below).
+
+## Web interface
+`setup.ps1` builds it (needs Node.js); the API serves it at http://127.0.0.1:8000. To rebuild after changes: `cd apps\web; npm run build`. For frontend development run `npm run dev` there (proxies `/api` to the running API).
+- **Dashboard**: counts, recent incidents, cameras. A red banner with **Acknowledge** appears on every page the moment a fall is reported (no refresh), and stays until someone acknowledges it.
+- **Alarm sound**: browsers block audio until you click, so press "Alarm sound: off" once per page load to turn it on. Keep a tab open on the monitoring machine.
+- **Incidents**: filter, open one to see the snapshot, who it was (marked not verified), email delivery attempts, and acknowledge / resolve / mark false alarm.
+- **People** (admins): add a person with the consent box, then take photos with the webcam or upload files. Photos stay in the browser tab until saved and are never stored; only the face vector is.
+- **Cameras** and **Settings** (admins): cameras, alert recipients, reminder delay, face threshold, test email, users, your password. Operators can view everything else and handle incidents.
+- Light or dark follows your system setting. All colours, sizes and radii come from `packages/design-tokens/tokens.json`.
+- You stay signed in for the browser tab (refresh token in tab storage); closing the tab signs you out.
+Not covered yet: the detector's online/offline status (the worker has no heartbeat), and the UI is not translated.
 
 ## Pose model
 The worker needs MediaPipe's pose model in `models/` (gitignored):

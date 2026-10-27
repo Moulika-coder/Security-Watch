@@ -15,6 +15,22 @@
   --color-warning: var(--color-warning);
   --color-danger: var(--color-danger);
   --color-danger-contrast: var(--color-danger-contrast);
+  --color-primary-soft: var(--color-primary-soft);
+  --color-success-soft: var(--color-success-soft);
+  --color-warning-soft: var(--color-warning-soft);
+  --color-danger-soft: var(--color-danger-soft);
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+  --text-xs: var(--font-size-xs);
+  --text-sm: var(--font-size-sm);
+  --text-base: var(--font-size-md);
+  --text-lg: var(--font-size-lg);
+  --text-xl: var(--font-size-xl);
+  --text-2xl: var(--font-size-2xl);
   --font-sans: var(--font-family-sans);
   --font-mono: var(--font-family-mono);
 }
