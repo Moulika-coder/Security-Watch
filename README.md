@@ -3,7 +3,7 @@
 Open-source (MIT) CCTV fall-detection and alert system. Detects people and falls from a camera,
 recognises enrolled people from a local database, and sends email alerts. Runs natively on Windows.
 
-> Status: Phase 5 (fall detection, incidents, face recognition). Email alerts and the web UI are built in later phases.
+> Status: Phase 6 (fall detection, incidents, face recognition, email alerts). The web UI is built in later phases.
 
 ## Requirements
 - Windows 10/11, Python 3.11+, Node.js LTS, Git
@@ -17,7 +17,7 @@ Create the first administrator (prompts for a password, min 10 chars):
 ```powershell
 .\.venv\Scripts\python -m fg_api.cli create-admin --email you@example.com
 ```
-Edit `.env` (see `.env.example`) to add SMTP settings for email alerts.
+Edit `.env` (see `.env.example`) to add your SMTP settings (see Email alerts below).
 
 ## Pose model
 The worker needs MediaPipe's pose model in `models/` (gitignored):
@@ -56,6 +56,16 @@ When a fall happens, the incident names the person if the worker had already rec
 3. A confirmed fall creates an incident (with a snapshot) visible at `GET /api/v1/incidents`; operators acknowledge, resolve, or mark it a false alarm.
 
 **How a fall is decided:** a person who was upright becomes horizontal faster than normal lying down or bending, and stays down for the camera's hold time (default 3 s). Sensitivity 1-10 loosens or tightens the speed and angle thresholds. Needs shoulders and hips in view; otherwise it falls back to the body's box shape, which is less reliable.
+
+## Email alerts
+1. Put your SMTP details in `.env`: `FG_SMTP_HOST`, `FG_SMTP_PORT`, `FG_SMTP_USER`, `FG_SMTP_PASSWORD`, `FG_SMTP_FROM`. For Gmail use `smtp.gmail.com`, port 587, and an [App Password](https://myaccount.google.com/apppasswords) (needs 2-step verification), never your normal password. Restart the API after editing.
+2. Set who gets alerts: `PUT /api/v1/settings` with `{"alert_recipients": ["you@example.com"], "escalation_minutes": 5}` (admin only).
+3. Prove it works: `POST /api/v1/settings/test-email` (admin only) sends a test message and reports the exact SMTP error if it fails.
+
+Every confirmed fall emails all recipients with the camera, time, who it was (marked "not verified" when a name is given), a link, and the snapshot. Recipients are hidden from each other. If nobody acknowledges within `escalation_minutes` (default 5, `0` turns it off), one **UNACKNOWLEDGED** reminder is sent. Each attempt, including failures and skips, is listed at `GET /api/v1/incidents/{id}/notifications`. A failed send is retried 3 times and never blocks fall reporting.
+
+## Live updates
+`WS /api/v1/ws/events`: after connecting, send `{"token": "<access token>"}` as the first message (it is kept out of URLs and logs). You get `{"type": "ready"}`, then `incident_created` and `incident_updated` events carrying the incident. The connection stays open until the browser closes it, so the UI should reconnect and refetch the list when it drops.
 
 ## Checks
 ```powershell

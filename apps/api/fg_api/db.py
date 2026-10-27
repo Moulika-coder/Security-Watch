@@ -30,6 +30,11 @@ def get_engine() -> Engine:
     return engine
 
 
+def get_session_factory() -> sessionmaker[Session]:
+    """Sessions for work outside a request (background tasks); overridable in tests."""
+    return sessionmaker(bind=get_engine(), expire_on_commit=False)
+
+
 def get_db() -> Iterator[Session]:
-    with sessionmaker(bind=get_engine(), expire_on_commit=False)() as session:
+    with get_session_factory()() as session:
         yield session

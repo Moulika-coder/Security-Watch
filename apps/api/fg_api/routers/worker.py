@@ -4,13 +4,26 @@ import secrets
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    UploadFile,
+    status,
+)
 from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
 
-from fg_api import face_service, incident_service
+from fg_api import alerts, face_service, incident_service
 from fg_api.config import get_settings
+from fg_api.db import get_session_factory
 from fg_api.deps import DbSession
 from fg_api.models import Camera, Person
+from fg_api.realtime import hub, incident_event
 from fg_api.routers.settings import load_settings
 from fg_api.schemas import FaceGalleryOut, GalleryPerson, IncidentOut, WorkerCameraConfig
 from fg_api.security import decrypt_secret
@@ -69,6 +82,8 @@ def face_gallery(db: DbSession) -> FaceGalleryOut:
 @router.post("/incidents", response_model=IncidentOut, status_code=status.HTTP_201_CREATED)
 async def report_incident(
     db: DbSession,
+    background: BackgroundTasks,
+    factory: Annotated[sessionmaker[Session], Depends(get_session_factory)],
     camera_id: Annotated[int, Form()],
     detected_at: Annotated[datetime | None, Form()] = None,
     person_id: Annotated[int | None, Form()] = None,
@@ -77,6 +92,13 @@ async def report_incident(
     camera = _camera_or_404(db, camera_id)
     data = await snapshot.read(incident_service.MAX_SNAPSHOT_BYTES + 1) if snapshot else None
     try:
-        return incident_service.create_incident(db, camera, data, detected_at, person_id)
+        incident = incident_service.create_incident(db, camera, data, detected_at, person_id)
     except incident_service.InvalidSnapshot as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+    hub.publish(
+        incident_event(
+            "incident_created", IncidentOut.model_validate(incident).model_dump(mode="json")
+        )
+    )
+    background.add_task(alerts.send_incident_alert, incident.id, factory)  # after the response
+    return incident

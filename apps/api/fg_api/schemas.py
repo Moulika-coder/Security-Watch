@@ -177,9 +177,24 @@ class AppSettings(BaseModel):
     alert_recipients: list[EmailStr] = []
     retention_days: int = Field(default=30, ge=1, le=3650)
     face_match_threshold: float = Field(default=0.363, ge=0.0, le=1.0)
+    escalation_minutes: int = Field(default=5, ge=0, le=240, description="0 = never escalate")
 
 
 class AppSettingsUpdate(BaseModel):
     alert_recipients: list[EmailStr] | None = None
     retention_days: int | None = Field(default=None, ge=1, le=3650)
     face_match_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
+    escalation_minutes: int | None = Field(default=None, ge=0, le=240)
+
+
+class NotificationOut(ORMModel):
+    id: int
+    kind: str
+    status: str
+    recipients: int
+    error: str
+    created_at: datetime
+
+
+class TestEmailResult(BaseModel):
+    sent_to: int

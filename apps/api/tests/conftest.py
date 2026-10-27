@@ -2,10 +2,11 @@ import os
 
 os.environ.setdefault("FG_SECRET_KEY", "test-secret-key-for-pytest-only-0123456789")
 os.environ.setdefault("FG_WORKER_TOKEN", "test-worker-token")
+os.environ.setdefault("FG_ENV", "test")
 
 import pytest
 from fastapi.testclient import TestClient
-from fg_api.db import Base, enable_sqlite_foreign_keys, get_db
+from fg_api.db import Base, enable_sqlite_foreign_keys, get_db, get_session_factory
 from fg_api.main import create_app
 from fg_api.models import Role, User
 from fg_api.security import hash_password
@@ -35,6 +36,7 @@ def client(db_factory):
             yield session
 
     app.dependency_overrides[get_db] = _get_db
+    app.dependency_overrides[get_session_factory] = lambda: db_factory
     return TestClient(app)
 
 

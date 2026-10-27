@@ -7,8 +7,9 @@ from sqlalchemy import func, select
 
 from fg_api import incident_service
 from fg_api.deps import CurrentUser, DbSession, audit
-from fg_api.models import Incident, IncidentStatus
-from fg_api.schemas import IncidentAction, IncidentOut, IncidentPage
+from fg_api.models import Incident, IncidentStatus, Notification
+from fg_api.realtime import hub, incident_event
+from fg_api.schemas import IncidentAction, IncidentOut, IncidentPage, NotificationOut
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
 
@@ -48,6 +49,18 @@ def get_incident(incident_id: int, _: CurrentUser, db: DbSession) -> Incident:
     return _get_or_404(db, incident_id)
 
 
+@router.get("/{incident_id}/notifications", response_model=list[NotificationOut])
+def list_notifications(incident_id: int, _: CurrentUser, db: DbSession) -> list[Notification]:
+    _get_or_404(db, incident_id)
+    return list(
+        db.scalars(
+            select(Notification)
+            .where(Notification.incident_id == incident_id)
+            .order_by(Notification.id)
+        )
+    )
+
+
 @router.get("/{incident_id}/snapshot")
 def get_snapshot(incident_id: int, _: CurrentUser, db: DbSession) -> FileResponse:
     path = incident_service.snapshot_path(_get_or_404(db, incident_id))
@@ -81,6 +94,11 @@ def _transition(
         incident.notes = body.notes
     audit(db, user, f"incident_{to.value}", str(incident.id))
     db.commit()
+    hub.publish(
+        incident_event(
+            "incident_updated", IncidentOut.model_validate(incident).model_dump(mode="json")
+        )
+    )
     return incident
 
 

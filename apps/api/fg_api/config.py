@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: str = ""
-    alert_recipients: str = ""
+    public_url: str = "http://127.0.0.1:8000"
 
 
 @lru_cache
