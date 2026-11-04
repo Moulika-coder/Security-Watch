@@ -4,7 +4,7 @@ from datetime import datetime
 import httpx
 import numpy as np
 
-from fg_worker.faces import FaceGallery
+from fg_worker.vision.faces import FaceGallery
 
 
 @dataclass(frozen=True)

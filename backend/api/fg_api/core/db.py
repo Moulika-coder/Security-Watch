@@ -4,7 +4,7 @@ from functools import lru_cache
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-from fg_api.config import get_settings
+from fg_api.core.config import get_settings
 
 
 class Base(DeclarativeBase):

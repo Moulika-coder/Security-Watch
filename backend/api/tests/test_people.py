@@ -3,11 +3,11 @@ import base64
 import cv2
 import numpy as np
 import pytest
-from fg_api import face_service
-from fg_api.config import get_settings
+from fg_api.core.config import get_settings
 from fg_api.models import FaceEmbedding
 from fg_api.routers import people
-from fg_worker.faces import DetectedFace
+from fg_api.services import face_service
+from fg_worker.vision.faces import DetectedFace
 
 PEOPLE = "/api/v1/people"
 WORKER_FACES = "/api/v1/worker/faces"

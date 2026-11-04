@@ -15,8 +15,8 @@ import cv2
 from fg_worker import capture, draw, pipeline, service
 from fg_worker.api_client import ApiClient
 from fg_worker.config import WorkerSettings
-from fg_worker.faces import FaceEngine
-from fg_worker.fall import FallDetector
+from fg_worker.vision.faces import FaceEngine
+from fg_worker.vision.fall import FallDetector
 
 
 def _watch(args: argparse.Namespace, settings: WorkerSettings, stop: threading.Event) -> None:

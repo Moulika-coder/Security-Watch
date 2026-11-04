@@ -4,9 +4,9 @@ from email import message_from_bytes, policy
 from email.message import EmailMessage
 
 import pytest
-from fg_api import alerts, notifier
-from fg_api.config import get_settings
+from fg_api.core.config import get_settings
 from fg_api.models import Incident
+from fg_api.services import alerts, notifier
 
 SETTINGS = "/api/v1/settings"
 INCIDENTS = "/api/v1/incidents"

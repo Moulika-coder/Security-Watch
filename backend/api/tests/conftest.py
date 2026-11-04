@@ -6,10 +6,10 @@ os.environ.setdefault("FG_ENV", "test")
 
 import pytest
 from fastapi.testclient import TestClient
-from fg_api.db import Base, enable_sqlite_foreign_keys, get_db, get_session_factory
+from fg_api.core.db import Base, enable_sqlite_foreign_keys, get_db, get_session_factory
+from fg_api.core.security import hash_password
 from fg_api.main import create_app
 from fg_api.models import Role, User
-from fg_api.security import hash_password
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool

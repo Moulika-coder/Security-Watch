@@ -1,6 +1,6 @@
 import numpy as np
-from fg_worker.tracker import IoUTracker
 from fg_worker.types import Pose
+from fg_worker.vision.tracker import IoUTracker
 
 
 def make_pose(x1: float, y1: float, x2: float, y2: float) -> Pose:

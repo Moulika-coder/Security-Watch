@@ -9,9 +9,9 @@ import httpx
 from fg_worker import draw, pipeline
 from fg_worker.api_client import ApiClient
 from fg_worker.config import WorkerSettings
-from fg_worker.faces import FaceEngine, FaceGallery
-from fg_worker.fall import FallDetector, FallEvent
-from fg_worker.identity import IdentityResolver
+from fg_worker.vision.faces import FaceEngine, FaceGallery
+from fg_worker.vision.fall import FallDetector, FallEvent
+from fg_worker.vision.identity import IdentityResolver
 
 log = logging.getLogger("fg_worker")
 

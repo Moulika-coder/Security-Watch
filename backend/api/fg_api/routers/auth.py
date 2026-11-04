@@ -1,7 +1,15 @@
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
-from fg_api.deps import CurrentUser, DbSession, audit
+from fg_api.core.deps import CurrentUser, DbSession, audit
+from fg_api.core.security import (
+    ACCESS,
+    REFRESH,
+    create_token,
+    decode_token,
+    hash_password,
+    verify_password,
+)
 from fg_api.models import User
 from fg_api.schemas import (
     ChangePasswordRequest,
@@ -9,14 +17,6 @@ from fg_api.schemas import (
     RefreshRequest,
     TokenPair,
     UserOut,
-)
-from fg_api.security import (
-    ACCESS,
-    REFRESH,
-    create_token,
-    decode_token,
-    hash_password,
-    verify_password,
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])

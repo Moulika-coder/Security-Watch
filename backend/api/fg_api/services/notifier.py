@@ -7,7 +7,7 @@ import ssl
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 
-from fg_api.config import Settings
+from fg_api.core.config import Settings
 from fg_api.models import Incident
 
 SMTP_TIMEOUT_S = 20

@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from fg_worker.pose import DEFAULT_MODEL, PoseDetector
+from fg_worker.vision.pose import DEFAULT_MODEL, PoseDetector
 
 
 def test_missing_model_gives_clear_error(tmp_path):

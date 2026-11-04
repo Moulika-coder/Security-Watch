@@ -1,6 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
-from fg_api.config import get_settings
+from fg_api.core.config import get_settings
 from fg_api.main import create_app
 
 

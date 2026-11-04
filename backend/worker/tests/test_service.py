@@ -4,8 +4,8 @@ import httpx
 import numpy as np
 from fg_worker import pipeline
 from fg_worker.api_client import ApiClient
-from fg_worker.fall import FallDetector
 from fg_worker.service import IncidentReporter
+from fg_worker.vision.fall import FallDetector
 from test_fall import FRAME, drop, lying, make_track, standing
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)

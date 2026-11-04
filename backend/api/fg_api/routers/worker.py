@@ -18,15 +18,15 @@ from fastapi import (
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from fg_api import alerts, face_service, incident_service
-from fg_api.config import get_settings
-from fg_api.db import get_session_factory
-from fg_api.deps import DbSession
+from fg_api.core.config import get_settings
+from fg_api.core.db import get_session_factory
+from fg_api.core.deps import DbSession
+from fg_api.core.security import decrypt_secret
 from fg_api.models import Camera, Person
-from fg_api.realtime import hub, incident_event
 from fg_api.routers.settings import load_settings
 from fg_api.schemas import FaceGalleryOut, GalleryPerson, IncidentOut, WorkerCameraConfig
-from fg_api.security import decrypt_secret
+from fg_api.services import alerts, face_service, incident_service
+from fg_api.services.realtime import hub, incident_event
 
 
 def require_worker(x_worker_token: Annotated[str | None, Header()] = None) -> None:

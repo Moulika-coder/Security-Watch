@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 
 import pytest
-from fg_api.config import get_settings
+from fg_api.core.config import get_settings
 from fg_worker.api_client import ApiClient
 from fg_worker.service import IncidentReporter
 
@@ -42,7 +42,7 @@ def test_fall_flows_from_worker_to_api_incident_list(client, admin_headers):
 def test_enrolled_person_is_recognised_and_named_on_the_incident(client, admin_headers):
     import numpy as np
     from fg_api.routers import people
-    from fg_worker.faces import FaceGallery
+    from fg_worker.vision.faces import FaceGallery
     from test_people import GOOD, FakeEngine, add_person, enroll, photo
 
     client.app.dependency_overrides[people.get_engine] = FakeEngine

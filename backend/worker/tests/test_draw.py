@@ -1,6 +1,6 @@
 import numpy as np
 from fg_worker.draw import annotate
-from fg_worker.tracker import IoUTracker
+from fg_worker.vision.tracker import IoUTracker
 from test_tracker import make_pose
 
 

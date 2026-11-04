@@ -5,10 +5,10 @@ from fg_worker import capture
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from fg_api.deps import AdminUser, CurrentUser, DbSession, audit
+from fg_api.core.deps import AdminUser, CurrentUser, DbSession, audit
+from fg_api.core.security import decrypt_secret, encrypt_secret
 from fg_api.models import Camera
 from fg_api.schemas import CameraCreate, CameraOut, CameraTestResult, CameraUpdate
-from fg_api.security import decrypt_secret, encrypt_secret
 
 router = APIRouter(prefix="/cameras", tags=["cameras"])
 

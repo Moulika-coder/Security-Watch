@@ -7,9 +7,9 @@ from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from fg_api import alerts
-from fg_api.config import get_settings
+from fg_api.core.config import get_settings
 from fg_api.routers import auth, cameras, events, incidents, people, settings, users, worker
+from fg_api.services import alerts
 
 api_v1 = APIRouter(prefix="/api/v1")
 

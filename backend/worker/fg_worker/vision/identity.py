@@ -4,8 +4,8 @@ from typing import Protocol
 
 import numpy as np
 
-from fg_worker.faces import DetectedFace, FaceGallery, Match
 from fg_worker.types import Track
+from fg_worker.vision.faces import DetectedFace, FaceGallery, Match
 
 
 class _Engine(Protocol):

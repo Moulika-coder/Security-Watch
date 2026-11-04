@@ -2,7 +2,7 @@ from logging.config import fileConfig
 
 from alembic import context
 from fg_api import models  # noqa: F401  (registers tables on Base.metadata)
-from fg_api.db import Base, get_engine
+from fg_api.core.db import Base, get_engine
 
 config = context.config
 if config.config_file_name:

@@ -7,7 +7,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from cryptography.fernet import Fernet
 
-from fg_api.config import get_settings
+from fg_api.core.config import get_settings
 
 _hasher = PasswordHasher()
 # Verified against when a login email is unknown, so timing doesn't reveal valid emails.

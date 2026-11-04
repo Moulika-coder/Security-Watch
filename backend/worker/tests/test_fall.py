@@ -1,8 +1,8 @@
 import math
 
 import numpy as np
-from fg_worker.fall import FallDetector, thresholds_for
 from fg_worker.types import Pose, Track
+from fg_worker.vision.fall import FallDetector, thresholds_for
 
 FPS = 10
 FRAME = (1000, 1000)  # square so normalised and pixel units match

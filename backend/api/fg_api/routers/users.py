@@ -1,10 +1,10 @@
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import func, select
 
-from fg_api.deps import AdminUser, DbSession, audit
+from fg_api.core.deps import AdminUser, DbSession, audit
+from fg_api.core.security import hash_password
 from fg_api.models import Role, User
 from fg_api.schemas import UserCreate, UserOut, UserUpdate
-from fg_api.security import hash_password
 
 router = APIRouter(prefix="/users", tags=["users"])
 

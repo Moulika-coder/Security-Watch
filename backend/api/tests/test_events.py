@@ -1,8 +1,8 @@
 import pytest
 from conftest import PASSWORD, make_user
-from fg_api.config import get_settings
+from fg_api.core.config import get_settings
 from fg_api.models import Role
-from fg_api.realtime import EventHub
+from fg_api.services.realtime import EventHub
 from starlette.websockets import WebSocketDisconnect
 
 WS = "/api/v1/ws/events"

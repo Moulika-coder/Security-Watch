@@ -1,6 +1,6 @@
 import numpy as np
-from fg_worker.faces import DetectedFace, FaceGallery
-from fg_worker.identity import IdentityResolver
+from fg_worker.vision.faces import DetectedFace, FaceGallery
+from fg_worker.vision.identity import IdentityResolver
 from test_faces import GALLERY, unit
 from test_fall import make_track
 

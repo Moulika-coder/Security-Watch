@@ -4,7 +4,7 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from fg_api.config import get_settings
+from fg_api.core.config import get_settings
 from fg_api.models import Camera, Incident, Person
 
 MAX_SNAPSHOT_BYTES = 5 * 1024 * 1024

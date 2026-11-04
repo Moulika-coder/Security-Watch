@@ -9,13 +9,13 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from fg_api import incident_service, notifier
-from fg_api.config import get_settings
-from fg_api.db import get_session_factory
+from fg_api.core.config import get_settings
+from fg_api.core.db import get_session_factory
 from fg_api.models import Incident, IncidentStatus, Notification
 from fg_api.routers.settings import load_settings
+from fg_api.services import incident_service, notifier
 
-log = logging.getLogger("fg_api.alerts")
+log = logging.getLogger("fg_api.services.alerts")
 
 SEND_ATTEMPTS = 3
 RETRY_DELAY_S = 2.0

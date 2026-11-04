@@ -6,10 +6,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session, sessionmaker
 
-from fg_api.db import get_session_factory
+from fg_api.core.db import get_session_factory
+from fg_api.core.security import ACCESS, decode_token
 from fg_api.models import User
-from fg_api.realtime import hub
-from fg_api.security import ACCESS, decode_token
+from fg_api.services.realtime import hub
 
 router = APIRouter(tags=["events"])
 

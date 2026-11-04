@@ -4,9 +4,9 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
-from fg_api.db import get_db
+from fg_api.core.db import get_db
+from fg_api.core.security import ACCESS, decode_token
 from fg_api.models import AuditLog, Role, User
-from fg_api.security import ACCESS, decode_token
 
 DbSession = Annotated[Session, Depends(get_db)]
 _bearer = HTTPBearer(auto_error=False)

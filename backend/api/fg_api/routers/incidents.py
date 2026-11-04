@@ -5,11 +5,11 @@ from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 
-from fg_api import incident_service
-from fg_api.deps import CurrentUser, DbSession, audit
+from fg_api.core.deps import CurrentUser, DbSession, audit
 from fg_api.models import Incident, IncidentStatus, Notification
-from fg_api.realtime import hub, incident_event
 from fg_api.schemas import IncidentAction, IncidentOut, IncidentPage, NotificationOut
+from fg_api.services import incident_service
+from fg_api.services.realtime import hub, incident_event
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
 

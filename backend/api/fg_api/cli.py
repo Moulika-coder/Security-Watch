@@ -9,9 +9,9 @@ from email_validator import EmailNotValidError, validate_email
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from fg_api.db import get_engine
+from fg_api.core.db import get_engine
+from fg_api.core.security import encrypt_secret, hash_password
 from fg_api.models import Camera, Role, User
-from fg_api.security import encrypt_secret, hash_password
 
 
 def create_admin(email: str, full_name: str, password: str) -> None:

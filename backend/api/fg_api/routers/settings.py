@@ -1,10 +1,10 @@
 from fastapi import APIRouter, HTTPException, status
 
-from fg_api import notifier
-from fg_api.config import get_settings
-from fg_api.deps import AdminUser, DbSession, audit
+from fg_api.core.config import get_settings
+from fg_api.core.deps import AdminUser, DbSession, audit
 from fg_api.models import AppSetting
 from fg_api.schemas import AppSettings, AppSettingsUpdate, TestEmailResult
+from fg_api.services import notifier
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 _KEY = "app"

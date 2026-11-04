@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from fg_worker.faces import DEFAULT_DETECTOR, DEFAULT_RECOGNIZER, FaceEngine, FaceGallery
+from fg_worker.vision.faces import DEFAULT_DETECTOR, DEFAULT_RECOGNIZER, FaceEngine, FaceGallery
 
 
 def unit(index: int, dim: int = 8) -> np.ndarray:

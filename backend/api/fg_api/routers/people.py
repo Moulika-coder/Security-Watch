@@ -3,12 +3,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
-from fg_worker.faces import FaceEngine
+from fg_worker.vision.faces import FaceEngine
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
-from fg_api import face_service
-from fg_api.deps import AdminUser, CurrentUser, DbSession, audit
+from fg_api.core.deps import AdminUser, CurrentUser, DbSession, audit
 from fg_api.models import FaceEmbedding, Incident, Person
 from fg_api.schemas import (
     EnrollResult,
@@ -17,6 +16,7 @@ from fg_api.schemas import (
     PersonUpdate,
     RejectedPhoto,
 )
+from fg_api.services import face_service
 
 router = APIRouter(prefix="/people", tags=["people"])
 

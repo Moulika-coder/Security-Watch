@@ -6,10 +6,10 @@ from pathlib import Path
 import numpy as np
 
 from fg_worker import capture
-from fg_worker.fall import FallDetector, FallEvent
-from fg_worker.pose import DEFAULT_MODEL, PoseDetector
-from fg_worker.tracker import IoUTracker
 from fg_worker.types import Track
+from fg_worker.vision.fall import FallDetector, FallEvent
+from fg_worker.vision.pose import DEFAULT_MODEL, PoseDetector
+from fg_worker.vision.tracker import IoUTracker
 
 
 @dataclass(frozen=True)

@@ -4,10 +4,10 @@ from functools import lru_cache
 import cv2
 import numpy as np
 from fastapi import HTTPException, status
-from fg_worker.faces import FaceEngine
+from fg_worker.vision.faces import FaceEngine
 
-from fg_api.config import get_settings
-from fg_api.security import decrypt_secret, encrypt_secret
+from fg_api.core.config import get_settings
+from fg_api.core.security import decrypt_secret, encrypt_secret
 
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
 MIN_ENROLL_FACE_PX = 80
