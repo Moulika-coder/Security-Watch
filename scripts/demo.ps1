@@ -33,7 +33,7 @@ foreach ($name in $models.Keys) {
     }
 }
 
-& .\.venv\Scripts\alembic upgrade head
+& .\.venv\Scripts\alembic -c backend\alembic.ini upgrade head
 if ($LASTEXITCODE -ne 0) { throw "Database migration failed." }
 
 $setup = @{}

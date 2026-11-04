@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "tokens": "node ../../packages/design-tokens/build.mjs",
+    "tokens": "node ../packages/design-tokens/build.mjs",
     "dev": "npm run tokens && vite",
     "build": "npm run tokens && tsc --noEmit && vite build",
     "test": "vitest run --passWithNoTests",

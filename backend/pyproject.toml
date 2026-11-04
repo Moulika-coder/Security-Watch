@@ -6,7 +6,6 @@ build-backend = "setuptools.build_meta"
 name = "fall-guard"
 version = "0.1.0"
 description = "Open-source CCTV fall detection and alert system"
-readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 dependencies = [
@@ -32,10 +31,10 @@ dependencies = [
 dev = ["pytest>=8", "ruff>=0.6"]
 
 [tool.setuptools.packages.find]
-where = ["apps/api", "apps/worker"]
+where = ["api", "worker"]
 
 [tool.pytest.ini_options]
-testpaths = ["apps/api/tests", "apps/worker/tests"]
+testpaths = ["api/tests", "worker/tests"]
 
 [tool.ruff]
 line-length = 100
@@ -45,4 +44,4 @@ target-version = "py311"
 select = ["E", "F", "I", "B", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
-"apps/api/tests/conftest.py" = ["E402"]
+"api/tests/conftest.py" = ["E402"]

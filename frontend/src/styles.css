@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "../../../packages/design-tokens/tokens.css";
+@import "../../packages/design-tokens/tokens.css";
 
 /* Map design tokens to Tailwind utilities. Values live only in tokens.json. */
 @theme inline {

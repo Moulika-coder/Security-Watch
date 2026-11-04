@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     secret_key: str = Field(min_length=32)
     database_url: str = "sqlite:///./data/fallguard.db"
     data_dir: Path = Path("./data")
-    web_dist: Path = Path("./apps/web/dist")  # built frontend; served if present
+    web_dist: Path = Path("./frontend/dist")  # built frontend; served if present
     access_token_minutes: int = 15
     refresh_token_days: int = 7
     worker_token: str = Field(min_length=8)
