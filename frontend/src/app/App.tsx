@@ -1,18 +1,18 @@
 import type { ReactNode } from "react";
-import { AuthProvider, useAuth } from "./auth";
-import { formatTime, personLabel, timeAgo } from "./format";
-import { api } from "./api";
-import { useAction } from "./hooks";
-import { LiveProvider, useLive } from "./live";
-import Cameras from "./pages/Cameras";
-import Dashboard from "./pages/Dashboard";
-import IncidentDetail from "./pages/IncidentDetail";
-import Incidents from "./pages/Incidents";
-import Login from "./pages/Login";
-import People from "./pages/People";
-import Settings from "./pages/Settings";
+import { AuthProvider, useAuth } from "../context/auth";
+import { formatTime, personLabel, timeAgo } from "../utils/format";
+import { api } from "../services/api";
+import { useAction } from "../hooks/useApi";
+import { LiveProvider, useLive } from "../services/live";
+import Cameras from "../pages/Cameras";
+import Dashboard from "../pages/Dashboard";
+import IncidentDetail from "../pages/IncidentDetail";
+import Incidents from "../pages/Incidents";
+import Login from "../pages/Login";
+import People from "../pages/People";
+import Settings from "../pages/Settings";
 import { Link, navigate, usePath } from "./router";
-import { Badge, Button, Loading, Notice } from "./ui";
+import { Badge, Button, Loading, Notice } from "../components/ui";
 
 const NAV = [
   { to: "/", label: "Dashboard" },

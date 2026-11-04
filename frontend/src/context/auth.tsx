@@ -7,8 +7,8 @@ import {
   useMemo,
   useState,
 } from "react";
-import * as client from "./api";
-import type { User } from "./api";
+import * as client from "../services/api";
+import type { User } from "../services/api";
 
 interface AuthState {
   user: User | null;

@@ -1,8 +1,8 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { type Role, type User, api } from "../api";
-import { useAuth } from "../auth";
-import { useAction, useLoad } from "../hooks";
-import { Badge, Button, Card, Field, Input, Loading, Notice, PageHeader, Select, Textarea } from "../ui";
+import { type Role, type User, api } from "../services/api";
+import { useAuth } from "../context/auth";
+import { useAction, useLoad } from "../hooks/useApi";
+import { Badge, Button, Card, Field, Input, Loading, Notice, PageHeader, Select, Textarea } from "../components/ui";
 
 function parseRecipients(text: string): string[] {
   return text

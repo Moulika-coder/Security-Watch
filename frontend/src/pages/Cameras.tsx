@@ -1,8 +1,8 @@
 import { type FormEvent, useState } from "react";
-import { type Camera, type CameraInput, type CameraTestResult, api } from "../api";
-import { useAuth } from "../auth";
-import { useAction, useLoad } from "../hooks";
-import { Badge, Button, Card, Empty, Field, Input, Loading, Notice, PageHeader } from "../ui";
+import { type Camera, type CameraInput, type CameraTestResult, api } from "../services/api";
+import { useAuth } from "../context/auth";
+import { useAction, useLoad } from "../hooks/useApi";
+import { Badge, Button, Card, Empty, Field, Input, Loading, Notice, PageHeader } from "../components/ui";
 
 const DEFAULTS: CameraInput = {
   name: "",

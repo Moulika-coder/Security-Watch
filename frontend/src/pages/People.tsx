@@ -1,9 +1,9 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { type EnrollResult, type Person, api } from "../api";
-import { useAuth } from "../auth";
-import { formatTime } from "../format";
-import { useAction, useLoad } from "../hooks";
-import { Badge, Button, Card, Empty, Field, Input, Loading, Notice, PageHeader } from "../ui";
+import { type EnrollResult, type Person, api } from "../services/api";
+import { useAuth } from "../context/auth";
+import { formatTime } from "../utils/format";
+import { useAction, useLoad } from "../hooks/useApi";
+import { Badge, Button, Card, Empty, Field, Input, Loading, Notice, PageHeader } from "../components/ui";
 
 const MAX_PHOTOS = 10;
 const JPEG_QUALITY = 0.9;

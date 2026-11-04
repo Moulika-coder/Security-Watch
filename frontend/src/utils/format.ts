@@ -1,4 +1,4 @@
-import type { IncidentStatus } from "./api";
+import type { IncidentStatus } from "../services/api";
 
 /** The API sometimes returns UTC timestamps without a zone suffix; treat those as UTC. */
 export function parseTime(value: string): Date {

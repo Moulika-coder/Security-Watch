@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { type IncidentStatus, api } from "../api";
-import { STATUS_LABEL, formatTime, personLabel } from "../format";
-import { useLoad } from "../hooks";
-import { useLive } from "../live";
-import { Link } from "../router";
-import { Button, Card, Empty, Loading, Notice, PageHeader, Select, StatusBadge } from "../ui";
+import { type IncidentStatus, api } from "../services/api";
+import { STATUS_LABEL, formatTime, personLabel } from "../utils/format";
+import { useLoad } from "../hooks/useApi";
+import { useLive } from "../services/live";
+import { Link } from "../app/router";
+import { Button, Card, Empty, Loading, Notice, PageHeader, Select, StatusBadge } from "../components/ui";
 
 const PAGE_SIZE = 25;
 

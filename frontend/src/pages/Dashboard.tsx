@@ -1,9 +1,9 @@
-import { api } from "../api";
-import { formatTime, personLabel } from "../format";
-import { useLoad } from "../hooks";
-import { useLive } from "../live";
-import { Link } from "../router";
-import { Badge, Card, Empty, Loading, Notice, PageHeader, StatusBadge } from "../ui";
+import { api } from "../services/api";
+import { formatTime, personLabel } from "../utils/format";
+import { useLoad } from "../hooks/useApi";
+import { useLive } from "../services/live";
+import { Link } from "../app/router";
+import { Badge, Card, Empty, Loading, Notice, PageHeader, StatusBadge } from "../components/ui";
 
 export default function Dashboard() {
   const { active, version } = useLive();

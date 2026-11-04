@@ -9,8 +9,8 @@ import {
   cloneElement,
   useId,
 } from "react";
-import type { IncidentStatus } from "./api";
-import { STATUS_LABEL } from "./format";
+import type { IncidentStatus } from "../services/api";
+import { STATUS_LABEL } from "../utils/format";
 
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 

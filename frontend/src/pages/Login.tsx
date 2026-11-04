@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from "react";
-import { useAuth } from "../auth";
-import { useAction } from "../hooks";
-import { Button, Card, Field, Input, Notice } from "../ui";
+import { useAuth } from "../context/auth";
+import { useAction } from "../hooks/useApi";
+import { Button, Card, Field, Input, Notice } from "../components/ui";
 
 export default function Login() {
   const { signIn } = useAuth();

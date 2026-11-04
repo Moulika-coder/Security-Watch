@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { type Incident, api } from "../api";
-import { formatTime, personLabel } from "../format";
-import { useAction, useLoad } from "../hooks";
-import { useLive } from "../live";
-import { Link } from "../router";
-import { Badge, Button, Card, Empty, Field, Loading, Notice, PageHeader, StatusBadge, Textarea } from "../ui";
+import { type Incident, api } from "../services/api";
+import { formatTime, personLabel } from "../utils/format";
+import { useAction, useLoad } from "../hooks/useApi";
+import { useLive } from "../services/live";
+import { Link } from "../app/router";
+import { Badge, Button, Card, Empty, Field, Loading, Notice, PageHeader, StatusBadge, Textarea } from "../components/ui";
 
 function Snapshot({ id }: { id: number }) {
   const [url, setUrl] = useState<string | null>(null);

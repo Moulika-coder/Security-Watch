@@ -1,5 +1,5 @@
 import { type DependencyList, useCallback, useEffect, useState } from "react";
-import { errorText } from "./ui";
+import { errorText } from "../components/ui";
 
 interface Loaded<T> {
   data: T | null;
