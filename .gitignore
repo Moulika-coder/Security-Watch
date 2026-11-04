@@ -10,3 +10,4 @@ dist/
 data/*
 !data/.gitkeep
 models/
+logs/

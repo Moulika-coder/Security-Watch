@@ -20,6 +20,12 @@ Create the first administrator (prompts for a password, min 10 chars):
 Edit `.env` (see `.env.example`) to add your SMTP settings (see Email alerts below).
 Then open http://127.0.0.1:8000 and sign in (see Web interface below).
 
+## Quick start (one command)
+```powershell
+.\scripts\demo.ps1
+```
+Sets up anything missing (first run installs dependencies and downloads the models), starts the API, web app and camera worker, opens the browser, and streams both logs in the window (also saved to `logs\`). On the first run it creates an admin and prints the one-time password. Press **F** to simulate a fall (instant alarm test), **O** to open the app, **Q** to stop everything.
+
 ## Web interface
 `setup.ps1` builds it (needs Node.js); the API serves it at http://127.0.0.1:8000. To rebuild after changes: `cd apps\web; npm run build`. For frontend development run `npm run dev` there (proxies `/api` to the running API).
 - **Dashboard**: counts, recent incidents, cameras. A red banner with **Acknowledge** appears on every page the moment a fall is reported (no refresh), and stays until someone acknowledges it.
