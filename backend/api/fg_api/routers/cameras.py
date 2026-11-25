@@ -80,6 +80,9 @@ def create_camera(body: CameraCreate, admin: AdminUser, db: DbSession) -> Camera
 def update_camera(camera_id: int, body: CameraUpdate, admin: AdminUser, db: DbSession) -> CameraOut:
     camera = _get_or_404(db, camera_id)
     changes = body.model_dump(exclude_unset=True, exclude_none=True)
+    if "exit_zone" in body.model_fields_set:  # explicitly sent, null clears it
+        camera.exit_zone = body.exit_zone
+        changes.pop("exit_zone", None)
     if "source" in changes:
         camera.source_encrypted = encrypt_secret(changes.pop("source"))
     for field, value in changes.items():

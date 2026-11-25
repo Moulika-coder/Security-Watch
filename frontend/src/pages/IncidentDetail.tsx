@@ -32,6 +32,32 @@ function Snapshot({ id }: { id: number }) {
   return <img src={url} alt="Camera frame when the incident was detected" className="w-full rounded-md" />;
 }
 
+function Clip({ id }: { id: number }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let objectUrl: string | null = null;
+    let current = true;
+    api
+      .clip(id)
+      .then((blob) => {
+        if (!current) return;
+        objectUrl = URL.createObjectURL(blob);
+        setUrl(objectUrl);
+      })
+      .catch(() => current && setFailed(true));
+    return () => {
+      current = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [id]);
+
+  if (failed) return <Empty>Video unavailable.</Empty>;
+  if (!url) return <Loading />;
+  return <video src={url} controls className="w-full rounded-md bg-black" />;
+}
+
 const NOTE_TONE: Record<string, "success" | "danger" | "neutral"> = {
   sent: "success",
   failed: "danger",
@@ -67,7 +93,17 @@ export default function IncidentDetail({ id }: { id: number }) {
       <PageHeader title={`Incident #${data.id}`} actions={<StatusBadge status={data.status} />} />
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card>{data.has_snapshot ? <Snapshot id={data.id} /> : <Empty>No snapshot saved.</Empty>}</Card>
+        <div className="space-y-6">
+          <Card>{data.has_snapshot ? <Snapshot id={data.id} /> : <Empty>No snapshot saved.</Empty>}</Card>
+          <Card>
+            <h2 className="mb-3 font-medium">Recording</h2>
+            {data.has_clip ? (
+              <Clip id={data.id} />
+            ) : (
+              <Empty>No video yet. It is saved a few seconds after the incident.</Empty>
+            )}
+          </Card>
+        </div>
 
         <div className="space-y-6">
           <Card>
@@ -86,7 +122,18 @@ export default function IncidentDetail({ id }: { id: number }) {
               <dt className="text-text-muted">Detected</dt>
               <dd>{formatTime(data.detected_at)}</dd>
               <dt className="text-text-muted">Person</dt>
-              <dd>{personLabel(data.person_name)}</dd>
+              <dd>
+                {personLabel(data.person_name)}
+                {data.person_unknown && (
+                  <Badge tone="danger">Unidentified</Badge>
+                )}
+              </dd>
+              {data.details && (
+                <>
+                  <dt className="text-text-muted">Details</dt>
+                  <dd>{data.details}</dd>
+                </>
+              )}
               <dt className="text-text-muted">Acknowledged</dt>
               <dd>{formatTime(data.acknowledged_at)}</dd>
               <dt className="text-text-muted">Closed</dt>

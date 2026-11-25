@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
 
 from fg_api.models import IncidentStatus, Role
 
@@ -58,12 +58,29 @@ class UserUpdate(BaseModel):
 
 
 # --- cameras ---
+def _check_zone(value: str | None) -> str | None:
+    """An exit zone is "x1,y1,x2,y2" as fractions of the frame, with x1 < x2 and y1 < y2."""
+    if value is None or value == "":
+        return None
+    try:
+        x1, y1, x2, y2 = (float(part) for part in value.split(","))
+    except ValueError:
+        raise ValueError("Exit zone must be four numbers: x1,y1,x2,y2") from None
+    if not (0 <= x1 < x2 <= 1 and 0 <= y1 < y2 <= 1):
+        raise ValueError("Exit zone must be inside the frame (0 to 1) with x1<x2 and y1<y2")
+    return f"{x1:.4f},{y1:.4f},{x2:.4f},{y2:.4f}"
+
+
+ExitZone = Annotated[str | None, AfterValidator(_check_zone)]
+
+
 class CameraBase(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     location: str = Field(default="", max_length=120)
     enabled: bool = True
     sensitivity: int = Field(default=5, ge=1, le=10)
     fall_hold_seconds: float = Field(default=3.0, ge=1.0, le=30.0)
+    exit_zone: ExitZone = None
 
 
 class CameraCreate(CameraBase):
@@ -77,6 +94,7 @@ class CameraUpdate(BaseModel):
     sensitivity: int | None = Field(default=None, ge=1, le=10)
     fall_hold_seconds: float | None = Field(default=None, ge=1.0, le=30.0)
     source: str | None = Field(default=None, min_length=1, max_length=500)
+    exit_zone: ExitZone = None
 
 
 class CameraOut(CameraBase, ORMModel):
@@ -101,8 +119,11 @@ class IncidentOut(ORMModel):
     status: IncidentStatus
     detected_at: datetime
     has_snapshot: bool
+    has_clip: bool
+    details: str
     person_id: int | None
     person_name: str | None
+    person_unknown: bool
     acknowledged_by_id: int | None
     acknowledged_at: datetime | None
     resolved_at: datetime | None
@@ -170,6 +191,7 @@ class WorkerCameraConfig(BaseModel):
     enabled: bool
     sensitivity: int
     fall_hold_seconds: float
+    exit_zone: str | None = None
 
 
 # --- app settings ---

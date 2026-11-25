@@ -40,6 +40,8 @@ class Camera(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     sensitivity: Mapped[int] = mapped_column(Integer, default=5)
     fall_hold_seconds: Mapped[float] = mapped_column(Float, default=3.0)
+    # Door/exit area as "x1,y1,x2,y2" fractions of the frame; None = use the frame edges.
+    exit_zone: Mapped[str | None] = mapped_column(String(60), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
@@ -103,10 +105,20 @@ class Incident(Base):
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="")
     escalated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    clip_file: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    details: Mapped[str] = mapped_column(String(300), default="", server_default="")
 
     @property
     def has_snapshot(self) -> bool:
         return self.snapshot_file is not None
+
+    @property
+    def has_clip(self) -> bool:
+        return self.clip_file is not None
+
+    @property
+    def person_unknown(self) -> bool:
+        return self.person_id is None
 
 
 class Notification(Base):

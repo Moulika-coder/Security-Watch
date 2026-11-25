@@ -23,7 +23,7 @@ from fg_api.core.config import get_settings
 from fg_api.core.db import get_session_factory
 from fg_api.core.deps import DbSession
 from fg_api.core.security import decrypt_secret
-from fg_api.models import Camera, Person
+from fg_api.models import Camera, Incident, Person
 from fg_api.routers.settings import load_settings
 from fg_api.schemas import FaceGalleryOut, GalleryPerson, IncidentOut, WorkerCameraConfig
 from fg_api.services import alerts, face_service, incident_service
@@ -57,6 +57,7 @@ def camera_config(camera_id: int, db: DbSession) -> WorkerCameraConfig:
         enabled=camera.enabled,
         sensitivity=camera.sensitivity,
         fall_hold_seconds=camera.fall_hold_seconds,
+        exit_zone=camera.exit_zone,
     )
 
 
@@ -102,6 +103,7 @@ async def report_incident(
     person_id: Annotated[int | None, Form()] = None,
     snapshot: Annotated[UploadFile | None, File()] = None,
     type: Annotated[str, Form()] = "fall",  # noqa: A002 - public form field name
+    details: Annotated[str, Form()] = "",
 ):
     camera = _camera_or_404(db, camera_id)
     if type not in incident_service.INCIDENT_TYPES:
@@ -109,7 +111,7 @@ async def report_incident(
     data = await snapshot.read(incident_service.MAX_SNAPSHOT_BYTES + 1) if snapshot else None
     try:
         incident = incident_service.create_incident(
-            db, camera, data, detected_at, person_id, incident_type=type
+            db, camera, data, detected_at, person_id, incident_type=type, details=details
         )
     except incident_service.InvalidSnapshot as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
@@ -120,3 +122,21 @@ async def report_incident(
     )
     background.add_task(alerts.send_incident_alert, incident.id, factory)  # after the response
     return incident
+
+
+@router.put("/incidents/{incident_id}/clip", status_code=status.HTTP_204_NO_CONTENT)
+async def upload_clip(incident_id: int, request: Request, db: DbSession) -> None:
+    """Attach the video recorded around an incident (sent after the post-incident footage)."""
+    incident = db.get(Incident, incident_id)
+    if incident is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Incident not found")
+    data = await request.body()
+    try:
+        incident_service.save_clip(db, incident, data)
+    except incident_service.InvalidClip as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+    hub.publish(
+        incident_event(
+            "incident_updated", IncidentOut.model_validate(incident).model_dump(mode="json")
+        )
+    )

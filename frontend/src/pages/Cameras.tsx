@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { type Camera, type CameraInput, type CameraTestResult, api } from "../services/api";
+import ExitZoneEditor from "../components/ExitZoneEditor";
 import { useAuth } from "../context/auth";
 import { useAction, useLoad } from "../hooks/useApi";
 import { Badge, Button, Card, Empty, Field, Input, Loading, Notice, PageHeader } from "../components/ui";
@@ -164,6 +165,7 @@ function CameraRow({ camera, onChange }: { camera: Camera; onChange: () => void 
             onCancel={() => setEditing(false)}
           />
           <p className="mt-2 text-xs text-text-muted">The detector reads these settings when it starts; restart it after changes.</p>
+          <ExitZoneEditor camera={camera} onSaved={onChange} />
         </div>
       )}
     </li>

@@ -20,8 +20,12 @@ export interface Incident {
   status: IncidentStatus;
   detected_at: string;
   has_snapshot: boolean;
+  has_clip: boolean;
+  details: string;
   person_id: number | null;
   person_name: string | null;
+  /** True when no enrolled person was matched. */
+  person_unknown: boolean;
   acknowledged_by_id: number | null;
   acknowledged_at: string | null;
   resolved_at: string | null;
@@ -49,6 +53,8 @@ export interface Camera {
   enabled: boolean;
   sensitivity: number;
   fall_hold_seconds: number;
+  /** Door area as "x1,y1,x2,y2" fractions of the frame, or null. */
+  exit_zone: string | null;
   source_hint: string;
   created_at: string;
 }
@@ -59,6 +65,7 @@ export interface CameraInput {
   enabled: boolean;
   sensitivity: number;
   fall_hold_seconds: number;
+  exit_zone?: string | null;
   source?: string;
 }
 
@@ -245,6 +252,12 @@ export const api = {
     request<Incident>(`/incidents/${id}/${action}`, { method: "POST", json: { notes } }),
   async snapshot(id: number): Promise<Blob> {
     const res = await send(`/incidents/${id}/snapshot`, {}, true);
+    if (!res.ok) throw new ApiError(res.status, await errorMessage(res));
+    return res.blob();
+  },
+
+  async clip(id: number): Promise<Blob> {
+    const res = await send(`/incidents/${id}/clip`, {}, true);
     if (!res.ok) throw new ApiError(res.status, await errorMessage(res));
     return res.blob();
   },

@@ -69,6 +69,14 @@ def get_snapshot(incident_id: int, _: CurrentUser, db: DbSession) -> FileRespons
     return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private"})
 
 
+@router.get("/{incident_id}/clip")
+def get_clip(incident_id: int, _: CurrentUser, db: DbSession) -> FileResponse:
+    path = incident_service.clip_path(_get_or_404(db, incident_id))
+    if path is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No video clip")
+    return FileResponse(path, media_type="video/webm", headers={"Cache-Control": "private"})
+
+
 def _transition(
     db: DbSession,
     user,

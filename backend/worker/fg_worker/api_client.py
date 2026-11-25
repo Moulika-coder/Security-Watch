@@ -15,6 +15,7 @@ class CameraConfig:
     enabled: bool
     sensitivity: int
     fall_hold_seconds: float
+    exit_zone: str | None = None
 
 
 class ApiClient:
@@ -48,11 +49,14 @@ class ApiClient:
         jpeg: bytes,
         person_id: int | None = None,
         incident_type: str = "fall",
-    ) -> None:
+        details: str = "",
+    ) -> int | None:
+        """Report an incident; returns its id so a video clip can be attached later."""
         data = {
             "camera_id": camera_id,
             "detected_at": detected_at.isoformat(),
             "type": incident_type,
+            "details": details,
         }
         if person_id is not None:
             data["person_id"] = person_id
@@ -61,6 +65,19 @@ class ApiClient:
             headers=self._headers,
             data=data,
             files={"snapshot": ("snapshot.jpg", jpeg, "image/jpeg")},
+        )
+        res.raise_for_status()
+        try:
+            return int(res.json()["id"])
+        except (ValueError, KeyError, TypeError):
+            return None
+
+    def upload_clip(self, incident_id: int, webm: bytes) -> None:
+        res = self._http.put(
+            f"/api/v1/worker/incidents/{incident_id}/clip",
+            headers={**self._headers, "Content-Type": "video/webm"},
+            content=webm,
+            timeout=120.0,
         )
         res.raise_for_status()
 

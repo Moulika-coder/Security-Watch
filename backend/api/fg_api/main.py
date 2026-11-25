@@ -8,8 +8,9 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from fg_api.core.config import get_settings
+from fg_api.core.db import get_session_factory
 from fg_api.routers import auth, cameras, events, incidents, people, settings, users, worker
-from fg_api.services import alerts
+from fg_api.services import alerts, retention
 
 api_v1 = APIRouter(prefix="/api/v1")
 
@@ -25,11 +26,12 @@ for module in (auth, users, cameras, incidents, people, settings, worker, events
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    task = None
+    tasks: list[asyncio.Task] = []
     if get_settings().env != "test":  # tests must not start loops against a real database
-        task = asyncio.create_task(alerts.escalation_loop())
+        tasks.append(asyncio.create_task(alerts.escalation_loop()))
+        tasks.append(asyncio.create_task(retention.purge_loop(get_session_factory())))
     yield
-    if task:
+    for task in tasks:
         task.cancel()
 
 

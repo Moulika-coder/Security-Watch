@@ -16,5 +16,8 @@ class WorkerSettings(BaseSettings):
     api_url: str = "http://127.0.0.1:8000"
     worker_token: str = ""
     camera_id: int = 1
-    theft_detection: bool = True  # flag reach-and-conceal gestures as possible theft
+    object_model: Path = Path("models/efficientdet_lite0.tflite")
+    theft_detection: bool = True  # watch for items being taken out of the premises
+    theft_gesture_alerts: bool = False  # also alert on repeated reach-and-conceal gestures alone
+    record_clips: bool = True  # save a short video around every incident
     preview: bool = False  # show a live camera window with face name tags and a fall alarm

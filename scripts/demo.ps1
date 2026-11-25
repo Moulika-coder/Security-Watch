@@ -23,6 +23,7 @@ New-Item -ItemType Directory -Force models, logs | Out-Null
 $zoo = "https://github.com/opencv/opencv_zoo/raw/main/models"
 $models = @{
     "pose_landmarker_lite.task" = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task"
+    "efficientdet_lite0.tflite" = "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/latest/efficientdet_lite0.tflite"
     "face_detection_yunet_2023mar.onnx" = "$zoo/face_detection_yunet/face_detection_yunet_2023mar.onnx"
     "face_recognition_sface_2021dec.onnx" = "$zoo/face_recognition_sface/face_recognition_sface_2021dec.onnx"
 }

@@ -2,6 +2,7 @@ import logging
 import queue
 import threading
 import time
+from concurrent.futures import Future
 from datetime import UTC, datetime
 
 import cv2
@@ -12,14 +13,19 @@ from fg_worker.api_client import ApiClient
 from fg_worker.config import WorkerSettings
 from fg_worker.live import FramePublisher
 from fg_worker.preview import ALARM_SHOW_S, PreviewWindow, draw_alarm, draw_faces
+from fg_worker.recorder import ClipRecorder
 from fg_worker.vision.faces import FaceEngine, FaceGallery
 from fg_worker.vision.fall import FallDetector, FallEvent
 from fg_worker.vision.identity import IdentityResolver
+from fg_worker.vision.items import ItemTheftDetector, parse_zone
+from fg_worker.vision.objects import ObjectEngine
 from fg_worker.vision.theft import TheftDetector
 
 log = logging.getLogger("fg_worker")
 
 ALARM_LABELS = {"fall": "fall alarm", "theft": "possible theft"}
+OBJECT_EVERY = 3  # run the object detector on every Nth processed frame
+FACE_LABEL_EVERY_S = 0.25
 CONFIG_RETRY_S = 5.0
 GALLERY_REFRESH_S = 60.0
 
@@ -34,7 +40,7 @@ class IncidentReporter:
         self._camera_id = camera_id
         self._attempts = attempts
         self._base_delay = base_delay_s
-        self._queue: queue.Queue[tuple[datetime, bytes, int | None, str] | None] = queue.Queue()
+        self._queue: queue.Queue[tuple | None] = queue.Queue()
         self._thread = threading.Thread(target=self._loop, name="incident-reporter", daemon=True)
         self._thread.start()
 
@@ -44,8 +50,12 @@ class IncidentReporter:
         jpeg: bytes,
         person_id: int | None = None,
         incident_type: str = "fall",
-    ) -> None:
-        self._queue.put((detected_at, jpeg, person_id, incident_type))
+        details: str = "",
+    ) -> "Future[int | None]":
+        """Queue an incident; the returned future resolves to its id (None if it never arrived)."""
+        future: Future[int | None] = Future()
+        self._queue.put((detected_at, jpeg, person_id, incident_type, details, future))
+        return future
 
     def close(self, timeout_s: float = 30.0) -> None:
         """Finish sending queued incidents (bounded by timeout), then stop."""
@@ -54,23 +64,34 @@ class IncidentReporter:
 
     def _loop(self) -> None:
         while (item := self._queue.get()) is not None:
-            self._send(*item)
+            *args, future = item
+            try:
+                future.set_result(self._send(*args))
+            except Exception:  # never let one bad incident kill the reporter
+                log.exception("Unexpected error while reporting an incident")
+                future.set_result(None)
 
     def _send(
-        self, detected_at: datetime, jpeg: bytes, person_id: int | None, incident_type: str
-    ) -> None:
+        self,
+        detected_at: datetime,
+        jpeg: bytes,
+        person_id: int | None,
+        incident_type: str,
+        details: str,
+    ) -> int | None:
         for attempt in range(1, self._attempts + 1):
             try:
-                self._client.report_fall(
-                    self._camera_id, detected_at, jpeg, person_id, incident_type
+                incident_id = self._client.report_fall(
+                    self._camera_id, detected_at, jpeg, person_id, incident_type, details
                 )
                 log.info("%s reported for camera %s", incident_type.capitalize(), self._camera_id)
-                return
+                return incident_id
             except httpx.HTTPError as exc:
                 log.warning("Report failed (attempt %s/%s): %s", attempt, self._attempts, exc)
                 if attempt < self._attempts:
                     threading.Event().wait(self._base_delay * 2 ** (attempt - 1))
         log.error("Giving up on a %s incident after %s attempts", incident_type, self._attempts)
+        return None
 
 
 def _fetch_config(client: ApiClient, camera_id: int, stop: threading.Event):
@@ -118,12 +139,27 @@ def build_resolver(
     return resolver
 
 
+def build_objects(settings: WorkerSettings) -> ObjectEngine | None:
+    """Object detection is optional: without the model the worker still detects falls."""
+    if not settings.theft_detection:
+        return None
+    try:
+        engine = ObjectEngine(settings.object_model)
+    except FileNotFoundError as exc:
+        log.warning("Item-theft detection disabled: %s", exc)
+        return None
+    log.info("Item-theft detection on")
+    return engine
+
+
 def run_service(settings: WorkerSettings, stop: threading.Event) -> None:
-    """Watch the configured camera and report falls to the API until stopped."""
+    """Watch the configured camera and report falls and possible thefts until stopped."""
     client = ApiClient(settings.api_url, settings.worker_token)
     reporter: IncidentReporter | None = None
+    recorder: ClipRecorder | None = None
     window: PreviewWindow | None = None
     publisher: FramePublisher | None = None
+    objects: ObjectEngine | None = None
     try:
         config = _fetch_config(client, settings.camera_id, stop)
         if config is None:
@@ -133,66 +169,117 @@ def run_service(settings: WorkerSettings, stop: threading.Event) -> None:
             return
         log.info("Watching camera %s (sensitivity %s)", config.name, config.sensitivity)
         reporter = IncidentReporter(client, config.id)
+        recorder = ClipRecorder(client.upload_clip) if settings.record_clips else None
         detector = FallDetector(config.sensitivity, config.fall_hold_seconds)
         resolver = build_resolver(settings, client, stop)
+        objects = build_objects(settings)
+        items = ItemTheftDetector(config.exit_zone) if objects else None
+        gestures = (
+            TheftDetector(config.sensitivity)
+            if settings.theft_detection and settings.theft_gesture_alerts
+            else None
+        )
+        zone = parse_zone(config.exit_zone)
 
         window = PreviewWindow() if settings.preview else None
         publisher = FramePublisher(client, config.id)
-        fallen: set[int] = set()
-        # drives the red banner on the dashboard's live view
+        flagged: dict[int, str] = {}  # track id -> incident kind that flagged them
+        # drives the red banner on the dashboard's live view and in recordings
         alarm: dict = {"until": 0.0, "who": "", "label": ""}
+        cache: dict = {"objects": [], "n": 0, "faces": [], "faces_t": -1e9}
 
-        def report(result: pipeline.FrameResult, track_id: int | None, kind: str = "fall") -> None:
+        def person_labels(result: pipeline.FrameResult) -> dict[int, str]:
+            """Names for recognised people; everyone else is marked UNKNOWN."""
+            if not resolver:
+                return {}
+            labels = {}
+            for track in result.tracks:
+                match = resolver.identity(track.id)
+                name = match.name if match else "UNKNOWN"
+                kind = flagged.get(track.id)
+                labels[track.id] = f"{name} - {ALARM_LABELS[kind].upper()}" if kind else name
+            return labels
+
+        def report(
+            result: pipeline.FrameResult, track_id: int | None, kind: str, details: str = ""
+        ) -> None:
             person = resolver.identity(track_id) if resolver and track_id is not None else None
             who = person.name if person else "unknown person"
             label = ALARM_LABELS[kind]
-            log.info("%s: %s", label.capitalize(), who)
-            highlight = frozenset({track_id}) if track_id is not None else frozenset()
-            image = draw.annotate(result.frame, result.tracks, highlight)
+            log.info("%s: %s %s", label.capitalize(), who, details)
+            if track_id is not None:
+                flagged[track_id] = kind
+            image = draw.annotate(
+                result.frame, result.tracks, frozenset(flagged), person_labels(result)
+            )
             ok, jpeg = cv2.imencode(".jpg", image)
             if ok:
-                reporter.submit(
+                incident = reporter.submit(
                     datetime.now(UTC),
                     jpeg.tobytes(),
                     person.person_id if person else None,
                     kind,
+                    details,
                 )
-            if track_id is not None:
-                fallen.add(track_id)
+                if recorder:
+                    recorder.trigger(result.timestamp_s, incident)
             alarm.update(until=time.monotonic() + ALARM_SHOW_S, who=who, label=label.upper())
             if window:
                 window.raise_alarm(who, label.upper())
 
         def on_fall(result: pipeline.FrameResult, event: FallEvent) -> None:
-            report(result, event.track_id)
+            report(result, event.track_id, "fall")
 
         check_falls = pipeline.fall_handler(detector, on_fall)
-        thieves = TheftDetector(config.sensitivity) if settings.theft_detection else None
+
+        def render(result: pipeline.FrameResult):
+            image = draw.annotate(
+                result.frame, result.tracks, frozenset(flagged), person_labels(result)
+            )
+            if items:
+                draw.draw_items(image, items.items(), items.taken_item_ids(), zone)
+            if resolver:
+                if result.timestamp_s - cache["faces_t"] >= FACE_LABEL_EVERY_S:
+                    cache["faces"] = resolver.label_faces(result.frame)
+                    cache["faces_t"] = result.timestamp_s
+                image = draw_faces(image, cache["faces"])
+            return image
 
         def on_result(result: pipeline.FrameResult) -> None:
+            t = result.timestamp_s
+            height, width = result.frame.shape[:2]
             if resolver:
-                resolver.update(result.frame, result.tracks, result.timestamp_s)
+                resolver.update(result.frame, result.tracks, t)
             check_falls(result)
-            if thieves:
-                height, width = result.frame.shape[:2]
-                for event in thieves.update(result.tracks, result.timestamp_s, (width, height)):
-                    report(result, event.track_id, "theft")
+            if gestures:
+                for gesture in gestures.update(result.tracks, t, (width, height)):
+                    report(result, gesture.track_id, "theft", "Repeated reach-and-conceal gestures")
+            if items and objects:
+                cache["n"] += 1
+                seen = None
+                if cache["n"] % OBJECT_EVERY == 0:
+                    cache["objects"] = seen = objects.detect(result.frame, t)
+                for event in items.update(result.tracks, seen, t, (width, height)):
+                    how = "through the exit" if event.reason == "exit_zone" else "out of view"
+                    what = ", ".join(event.items)
+                    report(result, event.track_id, "theft", f"Left {how} with: {what}")
+
             show_window = window is not None and not window.closed
             publish = publisher.wants_frame()
-            if not (show_window or publish):
+            if not (show_window or publish or recorder):
                 return
-            image = draw.annotate(result.frame, result.tracks, frozenset(fallen))
-            if resolver:
-                image = draw_faces(image, resolver.label_faces(result.frame))
+            image = render(result)
+            banner = image
+            if time.monotonic() < alarm["until"]:
+                banner = draw_alarm(image.copy(), alarm["who"], alarm["label"])
+            if recorder:
+                recorder.add_frame(t, banner)
             if publish:
-                web = image.copy()
-                if time.monotonic() < alarm["until"]:
-                    web = draw_alarm(web, alarm["who"], alarm["label"])
-                publisher.submit(web)
+                publisher.submit(banner)
             if show_window:
                 simulated = window.show(image)
                 if simulated:
-                    report(result, None, simulated)
+                    report(result, None, simulated, "Simulated from the preview window")
 
         pipeline.run(config.source, on_result, stop, settings.pose_model, settings.process_fps)
     finally:
@@ -200,6 +287,10 @@ def run_service(settings: WorkerSettings, stop: threading.Event) -> None:
             publisher.close()
         if window:
             window.close()
+        if objects:
+            objects.close()
         if reporter:
             reporter.close()
+        if recorder:
+            recorder.close()
         client.close()

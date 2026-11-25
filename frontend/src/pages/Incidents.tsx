@@ -4,7 +4,7 @@ import { STATUS_LABEL, formatTime, personLabel, typeLabel } from "../utils/forma
 import { useLoad } from "../hooks/useApi";
 import { useLive } from "../services/live";
 import { Link } from "../app/router";
-import { Button, Card, Empty, Loading, Notice, PageHeader, Select, StatusBadge } from "../components/ui";
+import { Badge, Button, Card, Empty, Loading, Notice, PageHeader, Select, StatusBadge } from "../components/ui";
 
 const PAGE_SIZE = 25;
 
@@ -68,7 +68,15 @@ export default function Incidents() {
                     </td>
                     <td className="py-3 pr-4">{typeLabel(incident.type)}</td>
                     <td className="py-3 pr-4">{incident.camera_name}</td>
-                    <td className="py-3 pr-4">{personLabel(incident.person_name)}</td>
+                    <td className="py-3 pr-4">
+                      {personLabel(incident.person_name)}
+                      {incident.type === "theft" && incident.person_unknown && (
+                        <>
+                          {" "}
+                          <Badge tone="danger">Unidentified</Badge>
+                        </>
+                      )}
+                    </td>
                     <td className="py-3">
                       <StatusBadge status={incident.status} />
                     </td>

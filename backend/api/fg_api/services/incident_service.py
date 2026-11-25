@@ -9,10 +9,16 @@ from fg_api.models import Camera, Incident, Person
 
 INCIDENT_TYPES = ("fall", "theft")
 MAX_SNAPSHOT_BYTES = 5 * 1024 * 1024
+MAX_CLIP_BYTES = 30 * 1024 * 1024
 _JPEG_MAGIC = b"\xff\xd8\xff"
+_WEBM_MAGIC = b"\x1a\x45\xdf\xa3"  # EBML header, also used by Matroska/WebM
 
 
 class InvalidSnapshot(ValueError):
+    pass
+
+
+class InvalidClip(ValueError):
     pass
 
 
@@ -30,6 +36,35 @@ def snapshot_path(incident: Incident) -> Path | None:
     return path if path.is_file() else None
 
 
+def clip_dir() -> Path:
+    path = get_settings().data_dir / "clips"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def clip_path(incident: Incident) -> Path | None:
+    """Absolute path of the incident's video clip, or None. The name is server-generated."""
+    if not incident.clip_file:
+        return None
+    path = clip_dir() / Path(incident.clip_file).name
+    return path if path.is_file() else None
+
+
+def save_clip(db: Session, incident: Incident, data: bytes) -> None:
+    """Attach a WebM clip (replacing any earlier one)."""
+    if len(data) > MAX_CLIP_BYTES:
+        raise InvalidClip("Clip too large")
+    if not data.startswith(_WEBM_MAGIC):
+        raise InvalidClip("Clip must be a WebM video")
+    old = clip_path(incident)
+    filename = f"{uuid.uuid4().hex}.webm"
+    (clip_dir() / filename).write_bytes(data)
+    incident.clip_file = filename
+    db.commit()
+    if old:
+        old.unlink(missing_ok=True)
+
+
 def create_incident(
     db: Session,
     camera: Camera,
@@ -37,6 +72,7 @@ def create_incident(
     detected_at: datetime | None = None,
     person_id: int | None = None,
     incident_type: str = "fall",
+    details: str = "",
 ) -> Incident:
     if incident_type not in INCIDENT_TYPES:
         raise ValueError(f"Unknown incident type: {incident_type}")
@@ -54,6 +90,7 @@ def create_incident(
         camera_id=camera.id,
         camera_name=camera.name,
         type=incident_type,
+        details=details.strip()[:300],
         snapshot_file=filename,
         person_id=person.id if person else None,
         person_name=person.name if person else None,
