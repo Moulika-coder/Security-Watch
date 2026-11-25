@@ -54,6 +54,7 @@ class _Person:
     last_bbox: tuple[float, float, float, float] = (0, 0, 0, 0)
     last_seen: float = 0.0
     in_exit_since: float | None = None
+    taken_at: float | None = None  # when they first picked something up (None = holding nothing)
     fired: bool = False
 
 
@@ -62,7 +63,7 @@ class ItemTheftEvent:
     track_id: int
     timestamp_s: float
     items: tuple[str, ...]
-    reason: str  # "exit_zone" or "left_frame"
+    reason: str  # "carried", "exit_zone" or "left_frame"
 
 
 def parse_zone(text: str | None) -> tuple[float, float, float, float] | None:
@@ -73,8 +74,11 @@ def parse_zone(text: str | None) -> tuple[float, float, float, float] | None:
 
 
 class ItemTheftDetector:
-    def __init__(self, exit_zone: str | None = None) -> None:
+    def __init__(self, exit_zone: str | None = None, carry_alarm_s: float | None = None) -> None:
+        """`carry_alarm_s`: also alarm once someone has carried a taken item this long, without
+        waiting for them to reach the exit. None = only alarm on leaving."""
         self._zone = parse_zone(exit_zone)
+        self._carry_s = carry_alarm_s
         self._items: dict[int, _Item] = {}
         self._people: dict[int, _Person] = {}
         self._next_id = 1
@@ -203,7 +207,10 @@ class ItemTheftDetector:
             item.holder_candidate = holder
             if item.hold_rounds >= HOLD_ROUNDS and away >= TAKEN_MOVE:
                 item.holder, item.on_display = holder, False
-                self._people.setdefault(holder, _Person()).taken[item.id] = item.label
+                person = self._people.setdefault(holder, _Person())
+                person.taken[item.id] = item.label
+                if person.taken_at is None:
+                    person.taken_at = t
         elif item.holder is not None:
             item.anchor, item.anchor_since = (item.cx, item.cy), t  # moving with the carrier
 
@@ -218,10 +225,18 @@ class ItemTheftDetector:
         events: list[ItemTheftEvent] = []
         present = {tr.id for tr in tracks}
         for track_id, person in self._people.items():
+            if not person.taken:
+                person.taken_at = None  # put everything back
             if person.fired or not person.taken:
                 continue
             reason = None
-            if track_id in present:
+            if (
+                self._carry_s is not None
+                and person.taken_at is not None
+                and t - person.taken_at >= self._carry_s
+            ):
+                reason = "carried"
+            elif track_id in present:
                 if self._zone and self._in_zone(person.last_bbox):
                     person.in_exit_since = person.in_exit_since if person.in_exit_since else t
                     if t - person.in_exit_since >= EXIT_HOLD_S:

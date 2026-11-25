@@ -18,6 +18,9 @@ class WorkerSettings(BaseSettings):
     camera_id: int = 1
     object_model: Path = Path("models/efficientdet_lite0.tflite")
     theft_detection: bool = True  # watch for items being taken out of the premises
+    # Alarm as soon as someone picks an item up and carries it away this many seconds, without
+    # waiting for them to reach the exit. 0 = only alarm when they leave.
+    theft_carry_alarm_seconds: float = 1.5
     theft_gesture_alerts: bool = False  # also alert on repeated reach-and-conceal gestures alone
     record_clips: bool = True  # save a short video around every incident
     preview: bool = False  # show a live camera window with face name tags and a fall alarm

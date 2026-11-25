@@ -173,7 +173,8 @@ def run_service(settings: WorkerSettings, stop: threading.Event) -> None:
         detector = FallDetector(config.sensitivity, config.fall_hold_seconds)
         resolver = build_resolver(settings, client, stop)
         objects = build_objects(settings)
-        items = ItemTheftDetector(config.exit_zone) if objects else None
+        carry_s = settings.theft_carry_alarm_seconds or None
+        items = ItemTheftDetector(config.exit_zone, carry_s) if objects else None
         gestures = (
             TheftDetector(config.sensitivity)
             if settings.theft_detection and settings.theft_gesture_alerts
@@ -260,9 +261,13 @@ def run_service(settings: WorkerSettings, stop: threading.Event) -> None:
                 if cache["n"] % OBJECT_EVERY == 0:
                     cache["objects"] = seen = objects.detect(result.frame, t)
                 for event in items.update(result.tracks, seen, t, (width, height)):
-                    how = "through the exit" if event.reason == "exit_zone" else "out of view"
                     what = ", ".join(event.items)
-                    report(result, event.track_id, "theft", f"Left {how} with: {what}")
+                    text = {
+                        "carried": f"Picked up and carried away: {what}",
+                        "exit_zone": f"Left through the exit with: {what}",
+                        "left_frame": f"Left out of view with: {what}",
+                    }[event.reason]
+                    report(result, event.track_id, "theft", text)
 
             show_window = window is not None and not window.closed
             publish = publisher.wants_frame()

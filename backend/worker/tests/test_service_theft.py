@@ -26,6 +26,8 @@ def scene(t: float):
         f = (t - 4.1) / 1.5
         hand = (0.3 + 0.15 * f, 0.55 + 0.05 * f)
         return 0.5, [hand, (0.56, 0.78)], (0.2 + 0.23 * f, 0.55 + 0.05 * f)
+    if t < 8.5:  # keeps holding it, still inside the shop
+        return 0.5, [(0.45, 0.6), (0.56, 0.78)], (0.43, 0.6)
     return 0.9, [(0.85, 0.6), (0.96, 0.78)], (0.88, 0.6)  # walks into the exit zone
 
 
@@ -72,7 +74,7 @@ class FakeClient:
         pass
 
 
-def test_taking_an_item_out_through_the_exit_is_reported_with_a_video_clip(monkeypatch):
+def install_fakes(monkeypatch):
     def fake_run(source, on_result, stop, model_path, process_fps):
         for step in range(round(SECONDS * 10)):
             t = step / 10
@@ -84,7 +86,24 @@ def test_taking_an_item_out_through_the_exit_is_reported_with_a_video_clip(monke
     monkeypatch.setattr(service, "build_objects", lambda settings: FakeObjects())
     monkeypatch.setattr(pipeline, "run", fake_run)
 
-    settings = WorkerSettings(worker_token="x", preview=False, record_clips=True)
+
+def test_alarm_fires_automatically_when_an_item_is_picked_up_and_carried_away(monkeypatch):
+    install_fakes(monkeypatch)
+    service.run_service(WorkerSettings(worker_token="x", preview=False), threading.Event())
+
+    client = FakeClient.instance
+    thefts = [r for r in client.reports if r["type"] == "theft"]
+    assert len(thefts) == 1  # once, even though the person later reaches the exit too
+    assert thefts[0]["details"] == "Picked up and carried away: bottle"
+    assert len(client.clips) == 1
+
+
+def test_taking_an_item_out_through_the_exit_is_reported_with_a_video_clip(monkeypatch):
+    install_fakes(monkeypatch)
+
+    settings = WorkerSettings(
+        worker_token="x", preview=False, record_clips=True, theft_carry_alarm_seconds=0
+    )
     service.run_service(settings, threading.Event())
 
     client = FakeClient.instance

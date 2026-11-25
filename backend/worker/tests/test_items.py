@@ -88,6 +88,31 @@ def test_taking_an_item_and_entering_the_exit_zone_raises_one_event():
     assert len(scene.events) == 1  # reported once per person
 
 
+def test_carry_alarm_fires_shortly_after_the_item_is_taken_without_reaching_the_exit():
+    scene = Scene()
+    scene.detector = ItemTheftDetector(ZONE, carry_alarm_s=1.5)
+    scene.shelf_for(3.0)
+    scene.take_bottle()
+    assert scene.events == []  # only just picked up
+    scene.run(1.5, 0.5, [(0.45, 0.6), (0.56, 0.78)], bottle(0.43, 0.6))  # still far from the exit
+    assert len(scene.events) == 1
+    assert scene.events[0].reason == "carried"
+    assert scene.events[0].items == ("bottle",)
+    scene.run(3.0, 0.5, [(0.45, 0.6), (0.56, 0.78)], bottle(0.45, 0.6))
+    assert len(scene.events) == 1  # only once per person
+
+
+def test_carry_alarm_is_cancelled_if_the_item_is_put_back_in_time():
+    scene = Scene()
+    scene.detector = ItemTheftDetector(ZONE, carry_alarm_s=5.0)
+    scene.shelf_for(3.0)
+    scene.take_bottle()
+    scene.glide(1.0, 0.5, (0.45, 0.6), (0.15, 0.8), (0.43, 0.6), (0.13, 0.85))
+    scene.run(4.0, 0.5, HANGING(0.5), bottle(0.13, 0.85))
+    scene.run(5.0, 0.5, HANGING(0.5), bottle(0.13, 0.85))
+    assert scene.events == []
+
+
 def test_leaving_the_frame_edge_works_without_an_exit_zone():
     scene = Scene(zone=None)
     scene.shelf_for(3.0)
