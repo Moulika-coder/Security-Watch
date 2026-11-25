@@ -5,7 +5,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from fg_api.core.db import get_db
-from fg_api.core.security import ACCESS, decode_token
+from fg_api.core.security import ACCESS, decode_token_claims
 from fg_api.models import AuditLog, Role, User
 
 DbSession = Annotated[Session, Depends(get_db)]
@@ -16,9 +16,9 @@ def get_current_user(
     db: DbSession,
     creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> User:
-    user_id = decode_token(creds.credentials, ACCESS) if creds else None
-    user = db.get(User, user_id) if user_id else None
-    if user is None or not user.is_active:
+    claims = decode_token_claims(creds.credentials, ACCESS) if creds else None
+    user = db.get(User, claims[0]) if claims else None
+    if user is None or not user.is_active or claims[1] != user.token_version:
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED, "Not authenticated", {"WWW-Authenticate": "Bearer"}
         )

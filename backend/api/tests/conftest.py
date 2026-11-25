@@ -7,6 +7,7 @@ os.environ.setdefault("FG_ENV", "test")
 import pytest
 from fastapi.testclient import TestClient
 from fg_api.core.db import Base, enable_sqlite_foreign_keys, get_db, get_session_factory
+from fg_api.core.ratelimit import login_throttle
 from fg_api.core.security import hash_password
 from fg_api.main import create_app
 from fg_api.models import Role, User
@@ -15,6 +16,13 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 PASSWORD = "correct-horse-battery"
+
+
+@pytest.fixture(autouse=True)
+def _reset_login_throttle():
+    login_throttle.clear()
+    yield
+    login_throttle.clear()
 
 
 @pytest.fixture

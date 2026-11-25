@@ -55,6 +55,7 @@ def update_user(user_id: int, body: UserUpdate, admin: AdminUser, db: DbSession)
         raise HTTPException(status.HTTP_409_CONFLICT, "Cannot remove the last active admin")
     if "password" in changes:
         user.password_hash = hash_password(changes.pop("password"))
+        user.token_version += 1
     for field, value in changes.items():
         setattr(user, field, value)
     audit(db, admin, "user_update", user.email)

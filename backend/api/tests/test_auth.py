@@ -48,6 +48,41 @@ def test_refresh_flow_and_token_type_separation(client, db_factory):
     assert client.get(ME, headers=bearer).status_code == 401
 
 
+def test_login_is_throttled_after_repeated_failures(client, db_factory):
+    make_user(db_factory, "a@example.com")
+    for _ in range(5):
+        bad = client.post(LOGIN, json={"email": "a@example.com", "password": "nope"})
+        assert bad.status_code == 401
+    blocked = client.post(LOGIN, json={"email": "a@example.com", "password": PASSWORD})
+    assert blocked.status_code == 429
+    assert int(blocked.headers["Retry-After"]) > 0
+
+
+def test_successful_login_resets_email_failures(client, db_factory):
+    make_user(db_factory, "a@example.com")
+    for _ in range(4):
+        client.post(LOGIN, json={"email": "a@example.com", "password": "nope"})
+    ok = client.post(LOGIN, json={"email": "a@example.com", "password": PASSWORD})
+    assert ok.status_code == 200
+
+
+def test_password_change_revokes_existing_tokens(client, db_factory):
+    make_user(db_factory, "a@example.com")
+    pair = client.post(LOGIN, json={"email": "a@example.com", "password": PASSWORD}).json()
+    old = {"Authorization": f"Bearer {pair['access_token']}"}
+    new = "a-brand-new-password"
+    url = "/api/v1/auth/change-password"
+    body = {"current_password": PASSWORD, "new_password": new}
+    assert client.post(url, headers=old, json=body).status_code == 204
+    assert client.get(ME, headers=old).status_code == 401
+    assert client.post(REFRESH, json={"refresh_token": pair["refresh_token"]}).status_code == 401
+    fresh = client.post(LOGIN, json={"email": "a@example.com", "password": new}).json()
+    assert (
+        client.get(ME, headers={"Authorization": f"Bearer {fresh['access_token']}"}).status_code
+        == 200
+    )
+
+
 def test_change_password(client, operator_headers):
     url = "/api/v1/auth/change-password"
     new = "a-brand-new-password"
