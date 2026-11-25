@@ -50,6 +50,7 @@ class ApiClient:
         person_id: int | None = None,
         incident_type: str = "fall",
         details: str = "",
+        video_job_id: int | None = None,
     ) -> int | None:
         """Report an incident; returns its id so a video clip can be attached later."""
         data = {
@@ -60,6 +61,8 @@ class ApiClient:
         }
         if person_id is not None:
             data["person_id"] = person_id
+        if video_job_id is not None:
+            data["video_job_id"] = video_job_id
         res = self._http.post(
             "/api/v1/worker/incidents",
             headers=self._headers,
@@ -71,6 +74,20 @@ class ApiClient:
             return int(res.json()["id"])
         except (ValueError, KeyError, TypeError):
             return None
+
+    def update_video_job(
+        self,
+        job_id: int,
+        status: str | None = None,
+        progress: int | None = None,
+        error: str | None = None,
+    ) -> None:
+        body = {k: v for k, v in (("status", status), ("progress", progress), ("error", error))
+                if v is not None}  # fmt: skip
+        res = self._http.put(
+            f"/api/v1/worker/video-jobs/{job_id}", headers=self._headers, json=body
+        )
+        res.raise_for_status()
 
     def upload_clip(self, incident_id: int, webm: bytes) -> None:
         res = self._http.put(

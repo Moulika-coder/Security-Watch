@@ -8,6 +8,7 @@ import Incidents from "../pages/Incidents";
 import Login from "../pages/Login";
 import People from "../pages/People";
 import Settings from "../pages/Settings";
+import TestVideos from "../pages/TestVideos";
 import { Link, usePath } from "./router";
 import { Badge, Button, Loading } from "../components/ui";
 
@@ -16,6 +17,7 @@ const NAV = [
   { to: "/incidents", label: "Incidents" },
   { to: "/people", label: "People" },
   { to: "/cameras", label: "Cameras" },
+  { to: "/videos", label: "Test videos" },
   { to: "/settings", label: "Settings" },
 ];
 
@@ -72,6 +74,8 @@ function Routes() {
       return <People />;
     case "/cameras":
       return <Cameras />;
+    case "/videos":
+      return <TestVideos />;
     case "/settings":
       return <Settings />;
     default:

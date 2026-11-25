@@ -1,0 +1,133 @@
+import { type FormEvent, useEffect, useRef } from "react";
+import { type VideoJob, api } from "../services/api";
+import { formatTime } from "../utils/format";
+import { useAction, useLoad } from "../hooks/useApi";
+import { Link } from "../app/router";
+import { Badge, Button, Card, Empty, Loading, Notice, PageHeader } from "../components/ui";
+
+const POLL_MS = 2000;
+
+function JobResult({ job }: { job: VideoJob }) {
+  if (job.status === "failed") return <Notice>Analysis failed: {job.error || "unknown error"}</Notice>;
+  if (job.status !== "done") {
+    return (
+      <div>
+        <div className="h-2 overflow-hidden rounded-full bg-surface-muted" role="progressbar" aria-valuenow={job.progress}>
+          <div className="h-full bg-primary transition-all" style={{ width: `${job.status === "queued" ? 0 : job.progress}%` }} />
+        </div>
+        <p className="mt-1 text-sm text-text-muted">
+          {job.status === "queued" ? "Waiting for its turn..." : `Analysing... ${job.progress}%`}
+        </p>
+      </div>
+    );
+  }
+  if (job.incident_ids.length === 0) {
+    return <Notice tone="success">Analysis finished. No theft or falls were detected in this video.</Notice>;
+  }
+  return (
+    <div role="alert" className="rounded-md border-2 border-danger bg-danger-soft p-3 text-danger">
+      <p className="font-bold">
+        ALARM - {job.incident_ids.length} incident{job.incident_ids.length === 1 ? "" : "s"} detected in this video
+      </p>
+      <ul className="mt-1 flex flex-wrap gap-x-4 text-sm">
+        {job.incident_ids.map((id) => (
+          <li key={id}>
+            <Link to={`/incidents/${id}`} className="underline">
+              Incident #{id}
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1 text-xs">Each incident has a snapshot, the video clip and the time in the video. Alerts were emailed if email is set up.</p>
+    </div>
+  );
+}
+
+export default function TestVideos() {
+  const jobs = useLoad(() => api.videoJobs(), []);
+  const { busy, error, run } = useAction();
+  const input = useRef<HTMLInputElement>(null);
+  const active = jobs.data?.some((j) => j.status === "queued" || j.status === "running") ?? false;
+
+  useEffect(() => {
+    if (!active) return;
+    const timer = window.setInterval(jobs.reload, POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [active, jobs.reload]);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const file = input.current?.files?.[0];
+    if (!file) return;
+    void run(async () => {
+      await api.uploadVideo(file);
+      if (input.current) input.current.value = "";
+      jobs.reload();
+    });
+  };
+
+  return (
+    <>
+      <PageHeader title="Test videos" />
+      <Card className="mb-6">
+        <h2 className="mb-1 font-medium">Upload a video to analyse</h2>
+        <p className="mb-3 text-sm text-text-muted">
+          The detector watches the video for people taking items and for falls, and raises an alarm (an incident, with a clip and an
+          email alert) for each one it finds. It takes about as long as the video. Large videos are shrunk for speed.
+        </p>
+        <form onSubmit={submit} className="flex flex-wrap items-center gap-3">
+          <input ref={input} type="file" required accept="video/*,.mkv" className="text-sm" />
+          <Button type="submit" variant="primary" disabled={busy}>
+            {busy ? "Uploading..." : "Upload and analyse"}
+          </Button>
+        </form>
+        {error && (
+          <div className="mt-3">
+            <Notice>{error}</Notice>
+          </div>
+        )}
+      </Card>
+
+      <Card>
+        <h2 className="mb-3 font-medium">Results</h2>
+        {jobs.error && <Notice>{jobs.error}</Notice>}
+        {jobs.loading && !jobs.data ? (
+          <Loading />
+        ) : jobs.data?.length ? (
+          <ul className="divide-y divide-border">
+            {jobs.data.map((job) => (
+              <li key={job.id} className="space-y-2 py-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="font-medium">{job.filename}</p>
+                    <p className="text-sm text-text-muted">Uploaded {formatTime(job.created_at)}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge tone={job.status === "done" ? "success" : job.status === "failed" ? "danger" : "warning"}>
+                      {job.status}
+                    </Badge>
+                    <Button
+                      variant="ghost"
+                      onClick={() =>
+                        window.confirm(`Delete ${job.filename}? Incidents it raised are kept.`) &&
+                        void run(async () => {
+                          await api.deleteVideoJob(job.id);
+                          jobs.reload();
+                        })
+                      }
+                    >
+                      Delete
+                    </Button>
+                  </div>
+                </div>
+                <JobResult job={job} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Empty>No videos uploaded yet.</Empty>
+        )}
+      </Card>
+    </>
+  );
+}

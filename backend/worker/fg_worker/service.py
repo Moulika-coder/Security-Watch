@@ -3,6 +3,7 @@ import queue
 import threading
 import time
 from concurrent.futures import Future
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import cv2
@@ -34,10 +35,16 @@ class IncidentReporter:
     """Sends incidents to the API from a background thread so slow networks don't stall video."""
 
     def __init__(
-        self, client: ApiClient, camera_id: int, attempts: int = 5, base_delay_s: float = 1.0
+        self,
+        client: ApiClient,
+        camera_id: int,
+        attempts: int = 5,
+        base_delay_s: float = 1.0,
+        video_job_id: int | None = None,
     ) -> None:
         self._client = client
         self._camera_id = camera_id
+        self._video_job_id = video_job_id
         self._attempts = attempts
         self._base_delay = base_delay_s
         self._queue: queue.Queue[tuple | None] = queue.Queue()
@@ -81,8 +88,9 @@ class IncidentReporter:
     ) -> int | None:
         for attempt in range(1, self._attempts + 1):
             try:
+                extra = {"video_job_id": self._video_job_id} if self._video_job_id else {}
                 incident_id = self._client.report_fall(
-                    self._camera_id, detected_at, jpeg, person_id, incident_type, details
+                    self._camera_id, detected_at, jpeg, person_id, incident_type, details, **extra
                 )
                 log.info("%s reported for camera %s", incident_type.capitalize(), self._camera_id)
                 return incident_id
@@ -152,8 +160,24 @@ def build_objects(settings: WorkerSettings) -> ObjectEngine | None:
     return engine
 
 
-def run_service(settings: WorkerSettings, stop: threading.Event) -> None:
-    """Watch the configured camera and report falls and possible thefts until stopped."""
+@dataclass(frozen=True)
+class Analysis:
+    """Analyse an uploaded video file (as fast as possible) instead of watching a camera."""
+
+    job_id: int
+    path: str
+    camera_id: int
+    duration_s: float = 0.0
+
+
+def _clock(seconds: float) -> str:
+    return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
+
+
+def run_service(
+    settings: WorkerSettings, stop: threading.Event, analysis: Analysis | None = None
+) -> None:
+    """Watch the configured camera (or analyse an uploaded video) and report incidents."""
     client = ApiClient(settings.api_url, settings.worker_token)
     reporter: IncidentReporter | None = None
     recorder: ClipRecorder | None = None
@@ -161,29 +185,33 @@ def run_service(settings: WorkerSettings, stop: threading.Event) -> None:
     publisher: FramePublisher | None = None
     objects: ObjectEngine | None = None
     try:
-        config = _fetch_config(client, settings.camera_id, stop)
+        config = _fetch_config(client, analysis.camera_id if analysis else settings.camera_id, stop)
         if config is None:
             return
-        if not config.enabled:
+        if not config.enabled and not analysis:
             log.warning("Camera %s is disabled; nothing to do", config.name)
             return
         log.info("Watching camera %s (sensitivity %s)", config.name, config.sensitivity)
-        reporter = IncidentReporter(client, config.id)
+        reporter = IncidentReporter(
+            client, config.id, video_job_id=analysis.job_id if analysis else None
+        )
         recorder = ClipRecorder(client.upload_clip) if settings.record_clips else None
         detector = FallDetector(config.sensitivity, config.fall_hold_seconds)
         resolver = build_resolver(settings, client, stop)
         objects = build_objects(settings)
         carry_s = settings.theft_carry_alarm_seconds or None
-        items = ItemTheftDetector(config.exit_zone, carry_s) if objects else None
+        # an uploaded video has its own layout, so the camera's exit zone does not apply
+        exit_zone = None if analysis else config.exit_zone
+        items = ItemTheftDetector(exit_zone, carry_s) if objects else None
         gestures = (
             TheftDetector(config.sensitivity)
             if settings.theft_detection and settings.theft_gesture_alerts
             else None
         )
-        zone = parse_zone(config.exit_zone)
+        zone = parse_zone(exit_zone)
 
-        window = PreviewWindow() if settings.preview else None
-        publisher = FramePublisher(client, config.id)
+        window = PreviewWindow() if settings.preview and not analysis else None
+        publisher = None if analysis else FramePublisher(client, config.id)
         flagged: dict[int, str] = {}  # track id -> incident kind that flagged them
         # drives the red banner on the dashboard's live view and in recordings
         alarm: dict = {"until": 0.0, "who": "", "label": ""}
@@ -207,6 +235,8 @@ def run_service(settings: WorkerSettings, stop: threading.Event) -> None:
             person = resolver.identity(track_id) if resolver and track_id is not None else None
             who = person.name if person else "unknown person"
             label = ALARM_LABELS[kind]
+            if analysis:
+                details = f"At {_clock(result.timestamp_s)} in the video. {details}".strip()
             log.info("%s: %s %s", label.capitalize(), who, details)
             if track_id is not None:
                 flagged[track_id] = kind
@@ -224,7 +254,7 @@ def run_service(settings: WorkerSettings, stop: threading.Event) -> None:
                 )
                 if recorder:
                     recorder.trigger(result.timestamp_s, incident)
-            alarm.update(until=time.monotonic() + ALARM_SHOW_S, who=who, label=label.upper())
+            alarm.update(until=result.timestamp_s + ALARM_SHOW_S, who=who, label=label.upper())
             if window:
                 window.raise_alarm(who, label.upper())
 
@@ -269,25 +299,37 @@ def run_service(settings: WorkerSettings, stop: threading.Event) -> None:
                     }[event.reason]
                     report(result, event.track_id, "theft", text)
 
+            if analysis and time.monotonic() - cache.setdefault("progress_at", 0.0) >= 1.0:
+                cache["progress_at"] = time.monotonic()
+                if analysis.duration_s > 0:
+                    percent = min(99, int(t / analysis.duration_s * 100))
+                    try:
+                        client.update_video_job(analysis.job_id, progress=percent)
+                    except httpx.HTTPError:
+                        pass
+
             show_window = window is not None and not window.closed
-            publish = publisher.wants_frame()
+            publish = publisher is not None and publisher.wants_frame()
             if not (show_window or publish or recorder):
                 return
             image = render(result)
             banner = image
-            if time.monotonic() < alarm["until"]:
+            if t < alarm["until"]:
                 banner = draw_alarm(image.copy(), alarm["who"], alarm["label"])
             if recorder:
                 recorder.add_frame(t, banner)
-            if publish:
+            if publish and publisher:
                 publisher.submit(banner)
             if show_window:
                 simulated = window.show(image)
                 if simulated:
                     report(result, None, simulated, "Simulated from the preview window")
 
-        source = str(settings.video_file) if settings.video_file else config.source
-        if settings.video_file:
+        if analysis:
+            source = analysis.path
+        else:
+            source = str(settings.video_file) if settings.video_file else config.source
+        if settings.video_file and not analysis:
             log.info("TEST MODE: analysing video file %s instead of the camera", source)
         pipeline.run(
             source,
@@ -295,7 +337,8 @@ def run_service(settings: WorkerSettings, stop: threading.Event) -> None:
             stop,
             settings.pose_model,
             settings.process_fps,
-            loop_file=settings.video_loop,
+            loop_file=settings.video_loop and not analysis,
+            realtime_file=not analysis,
         )
     finally:
         if publisher:

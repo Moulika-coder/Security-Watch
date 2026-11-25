@@ -5,7 +5,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from fg_api.core.config import get_settings
-from fg_api.models import Camera, Incident, Person
+from fg_api.models import Camera, Incident, Person, VideoJob
 
 INCIDENT_TYPES = ("fall", "theft")
 MAX_SNAPSHOT_BYTES = 5 * 1024 * 1024
@@ -73,6 +73,7 @@ def create_incident(
     person_id: int | None = None,
     incident_type: str = "fall",
     details: str = "",
+    video_job: VideoJob | None = None,
 ) -> Incident:
     if incident_type not in INCIDENT_TYPES:
         raise ValueError(f"Unknown incident type: {incident_type}")
@@ -88,7 +89,8 @@ def create_incident(
     person = db.get(Person, person_id) if person_id else None
     incident = Incident(
         camera_id=camera.id,
-        camera_name=camera.name,
+        camera_name=f"Video: {video_job.filename}"[:80] if video_job else camera.name,
+        video_job_id=video_job.id if video_job else None,
         type=incident_type,
         details=details.strip()[:300],
         snapshot_file=filename,

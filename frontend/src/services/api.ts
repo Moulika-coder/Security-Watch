@@ -76,6 +76,21 @@ export interface CameraTestResult {
   height: number | null;
 }
 
+export type VideoJobStatus = "queued" | "running" | "done" | "failed";
+
+export interface VideoJob {
+  id: number;
+  filename: string;
+  status: VideoJobStatus;
+  progress: number;
+  error: string;
+  camera_id: number | null;
+  created_at: string;
+  finished_at: string | null;
+  /** Falls or thefts the analysis found in the video. */
+  incident_ids: number[];
+}
+
 export interface Person {
   id: number;
   name: string;
@@ -261,6 +276,14 @@ export const api = {
     if (!res.ok) throw new ApiError(res.status, await errorMessage(res));
     return res.blob();
   },
+
+  videoJobs: () => request<VideoJob[]>("/video-jobs"),
+  uploadVideo(file: File) {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    return request<VideoJob>("/video-jobs", { method: "POST", form });
+  },
+  deleteVideoJob: (id: number) => request<void>(`/video-jobs/${id}`, { method: "DELETE" }),
 
   cameras: () => request<Camera[]>("/cameras"),
   createCamera: (body: CameraInput) => request<Camera>("/cameras", { method: "POST", json: body }),

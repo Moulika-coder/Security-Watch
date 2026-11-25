@@ -13,7 +13,7 @@ class WorkerSettings(BaseSettings):
     process_fps: float = 10.0
     face_detector_model: Path = Path("models/face_detection_yunet_2023mar.onnx")
     face_recognizer_model: Path = Path("models/face_recognition_sface_2021dec.onnx")
-    api_url: str = "http://127.0.0.1:8000"
+    api_url: str = "http://127.0.0.1:8000"  # FG_API_URL
     worker_token: str = ""
     camera_id: int = 1
     object_model: Path = Path("models/efficientdet_lite0.tflite")

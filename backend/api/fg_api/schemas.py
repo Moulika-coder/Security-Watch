@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
 
@@ -128,6 +128,25 @@ class IncidentOut(ORMModel):
     acknowledged_at: datetime | None
     resolved_at: datetime | None
     notes: str
+
+
+# --- uploaded video analysis ---
+class VideoJobOut(ORMModel):
+    id: int
+    filename: str
+    status: str
+    progress: int
+    error: str
+    camera_id: int | None
+    created_at: datetime
+    finished_at: datetime | None
+    incident_ids: list[int] = []
+
+
+class VideoJobUpdate(BaseModel):
+    status: Literal["running", "done", "failed"] | None = None
+    progress: int | None = Field(default=None, ge=0, le=100)
+    error: str | None = Field(default=None, max_length=300)
 
 
 class IncidentAction(BaseModel):

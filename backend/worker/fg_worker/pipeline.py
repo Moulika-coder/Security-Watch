@@ -26,6 +26,7 @@ def run(
     model_path: Path = DEFAULT_MODEL,
     process_fps: float = 10.0,
     loop_file: bool = False,
+    realtime_file: bool = True,
 ) -> None:
     """Read frames, detect poses, track people, and hand each processed frame to `on_result`.
 
@@ -36,7 +37,9 @@ def run(
     min_interval = 1.0 / process_fps
     last = -min_interval
     try:
-        for ts, frame in capture.frames(source, stop, loop_file=loop_file):
+        for ts, frame in capture.frames(
+            source, stop, loop_file=loop_file, realtime_file=realtime_file
+        ):
             if ts - last < min_interval:
                 continue
             last = ts

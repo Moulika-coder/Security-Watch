@@ -9,8 +9,18 @@ from fastapi.staticfiles import StaticFiles
 
 from fg_api.core.config import get_settings
 from fg_api.core.db import get_session_factory
-from fg_api.routers import auth, cameras, events, incidents, people, settings, users, worker
-from fg_api.services import alerts, retention
+from fg_api.routers import (
+    auth,
+    cameras,
+    events,
+    incidents,
+    people,
+    settings,
+    users,
+    video_jobs,
+    worker,
+)
+from fg_api.services import alerts, retention, video_runner
 
 api_v1 = APIRouter(prefix="/api/v1")
 
@@ -20,7 +30,7 @@ def health() -> dict[str, str]:
     return {"status": "ok", "env": get_settings().env}
 
 
-for module in (auth, users, cameras, incidents, people, settings, worker, events):
+for module in (auth, users, cameras, incidents, people, video_jobs, settings, worker, events):
     api_v1.include_router(module.router)
 
 
@@ -30,6 +40,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     if get_settings().env != "test":  # tests must not start loops against a real database
         tasks.append(asyncio.create_task(alerts.escalation_loop()))
         tasks.append(asyncio.create_task(retention.purge_loop(get_session_factory())))
+        video_runner.recover_after_restart(get_session_factory())
+        video_runner.video_runner.kick(get_session_factory())
     yield
     for task in tasks:
         task.cancel()

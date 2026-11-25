@@ -75,6 +75,34 @@ def _identify(args: argparse.Namespace, settings: WorkerSettings, stop: threadin
     print(f"faces seen: {seen}")
 
 
+def _analyze(args: argparse.Namespace, settings: WorkerSettings, stop: threading.Event) -> int:
+    """Analyse an uploaded video for the API: reports progress, incidents and the final result."""
+    client = ApiClient(settings.api_url, settings.worker_token)
+    log = logging.getLogger("fg_worker")
+    try:
+        duration = capture.video_duration(str(args.video))
+        client.update_video_job(args.job, status="running", progress=0)
+        analysis = service.Analysis(
+            args.job, str(args.video), args.camera or settings.camera_id, duration
+        )
+        service.run_service(settings, stop, analysis)
+        if stop.is_set():
+            return 1  # cancelled; the API already knows
+        client.update_video_job(args.job, status="done", progress=100)
+        return 0
+    except Exception as exc:
+        log.exception("Video analysis failed")
+        try:
+            client.update_video_job(
+                args.job, status="failed", error=f"{type(exc).__name__}: {exc}"[:300]
+            )
+        except Exception:
+            log.exception("Could not report the failure")
+        return 1
+    finally:
+        client.close()
+
+
 def main() -> int:
     settings = WorkerSettings()
     parser = argparse.ArgumentParser(prog="fg_worker")
@@ -82,6 +110,10 @@ def main() -> int:
     run = sub.add_parser("run", help="watch the camera configured in the API and report incidents")
     run.add_argument("--video", type=Path, help="test mode: analyse this video file instead")
     run.add_argument("--loop", action="store_true", help="with --video: repeat the video")
+    analyze = sub.add_parser("analyze", help="analyse an uploaded video (started by the API)")
+    analyze.add_argument("--video", type=Path, required=True)
+    analyze.add_argument("--job", type=int, required=True, help="video job id in the API")
+    analyze.add_argument("--camera", type=int, help="camera the results are filed under")
     identify = sub.add_parser("identify", help="show who the camera recognises (needs the API)")
     identify.add_argument("--source")
     identify.add_argument("--seconds", type=float, default=15)
@@ -103,6 +135,8 @@ def main() -> int:
                 settings.video_file, settings.video_loop = args.video, args.loop
                 settings.preview = True  # a test video is for watching
             service.run_service(settings, stop)
+        elif args.command == "analyze":
+            return _analyze(args, settings, stop)
         elif args.command == "identify":
             _identify(args, settings, stop)
         else:

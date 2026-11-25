@@ -41,6 +41,16 @@ def probe(source: str, timeout_s: float = 8.0) -> tuple[bool, str, tuple[int, in
 MAX_FILE_WIDTH = 960  # larger video is shrunk so detection keeps up with real time
 
 
+def video_duration(path: str) -> float:
+    """Length of a video file in seconds (0 if unknown)."""
+    cap = cv2.VideoCapture(path)
+    try:
+        fps, count = cap.get(cv2.CAP_PROP_FPS), cap.get(cv2.CAP_PROP_FRAME_COUNT)
+        return count / fps if fps > 0 and count > 0 else 0.0
+    finally:
+        cap.release()
+
+
 def file_frames(
     path: str, stop: threading.Event, loop: bool = False, realtime: bool = True
 ) -> Iterator[tuple[float, np.ndarray]]:
@@ -85,14 +95,16 @@ def frames(
     stop: threading.Event,
     reconnect_delay_s: float = 2.0,
     loop_file: bool = False,
+    realtime_file: bool = True,
 ) -> Iterator[tuple[float, np.ndarray]]:
     """Yield (monotonic_timestamp_s, BGR frame), reconnecting if the source drops.
 
-    A path to an existing video file is played once (or looped) instead.
+    A path to an existing video file is played once (or looped) instead; with
+    `realtime_file=False` it is read as fast as it can be processed.
     """
     parsed = parse_source(source)
     if isinstance(parsed, str) and os.path.isfile(parsed):
-        yield from file_frames(parsed, stop, loop_file)
+        yield from file_frames(parsed, stop, loop_file, realtime_file)
         return
     while not stop.is_set():
         cap = _open(parsed)

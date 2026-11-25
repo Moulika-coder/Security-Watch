@@ -50,6 +50,7 @@ class FakeClient:
         FakeClient.instance = self
         self.reports: list[dict] = []
         self.clips: list[tuple[int, bytes]] = []
+        self.job_updates: list[tuple] = []
 
     def camera_config(self, camera_id):
         return CameraConfig(camera_id, "Shop", "0", True, 5, 3.0, ZONE)
@@ -58,30 +59,53 @@ class FakeClient:
         raise AssertionError("face recognition is switched off in this test")
 
     def report_fall(
-        self, camera_id, detected_at, jpeg, person_id=None, incident_type="fall", details=""
+        self,
+        camera_id,
+        detected_at,
+        jpeg,
+        person_id=None,
+        incident_type="fall",
+        details="",
+        video_job_id=None,
     ):
         assert isinstance(detected_at, datetime) and jpeg.startswith(b"\xff\xd8")
-        self.reports.append({"type": incident_type, "details": details, "person_id": person_id})
+        self.reports.append(
+            {
+                "type": incident_type,
+                "details": details,
+                "person_id": person_id,
+                "video_job_id": video_job_id,
+            }
+        )
         return 7
 
     def upload_clip(self, incident_id, webm):
         self.clips.append((incident_id, webm))
 
     def push_frame(self, camera_id, jpeg):
+        FakeClient.pushed = getattr(FakeClient, "pushed", 0) + 1
         return False
+
+    def update_video_job(self, job_id, status=None, progress=None, error=None):
+        self.job_updates.append((job_id, status, progress, error))
 
     def close(self):
         pass
 
 
 def install_fakes(monkeypatch):
-    def fake_run(source, on_result, stop, model_path, process_fps, loop_file=False):
+    def fake_run(
+        source, on_result, stop, model_path, process_fps, loop_file=False, realtime_file=True
+    ):
+        fake_run.calls.append({"source": source, "realtime_file": realtime_file})
         for step in range(round(SECONDS * 10)):
             t = step / 10
             cx, wrists, _ = scene(t)
             on_result(pipeline.FrameResult(t, FRAME.copy(), [person(cx, wrists)]))
 
+    fake_run.calls = []
     monkeypatch.setattr(service, "ApiClient", FakeClient)
+    FakeClient.run_calls = fake_run.calls
     monkeypatch.setattr(service, "build_resolver", lambda *a, **k: None)
     monkeypatch.setattr(service, "build_objects", lambda settings: FakeObjects())
     monkeypatch.setattr(pipeline, "run", fake_run)
@@ -116,3 +140,51 @@ def test_taking_an_item_out_through_the_exit_is_reported_with_a_video_clip(monke
     incident_id, data = client.clips[0]
     assert incident_id == 7
     assert data.startswith(WEBM_MAGIC)
+
+
+def test_analysing_an_uploaded_video_files_incidents_under_the_job(monkeypatch):
+    install_fakes(monkeypatch)
+    FakeClient.pushed = 0
+    analysis = service.Analysis(job_id=5, path="uploaded.mp4", camera_id=1, duration_s=SECONDS)
+    service.run_service(WorkerSettings(worker_token="x"), threading.Event(), analysis)
+
+    client = FakeClient.instance
+    thefts = [r for r in client.reports if r["type"] == "theft"]
+    assert len(thefts) == 1
+    assert thefts[0]["video_job_id"] == 5
+    assert thefts[0]["details"].startswith("At 0:0")  # when it happened in the video
+    assert thefts[0]["details"].endswith("Picked up and carried away: bottle")
+    assert len(client.clips) == 1  # the clip is recorded in video time, not wall time
+    assert FakeClient.run_calls[-1] == {"source": "uploaded.mp4", "realtime_file": False}
+    assert FakeClient.pushed == 0  # nothing is streamed to the live camera panel
+    assert all(update[0] == 5 for update in client.job_updates)
+    assert client.job_updates  # progress was reported (the first report is 0%)
+
+
+def test_analyze_command_marks_the_job_done_or_failed(monkeypatch, tmp_path):
+    import argparse
+
+    from fg_worker import __main__ as cli
+
+    video = tmp_path / "clip.mp4"
+    video.write_bytes(b"x")
+    monkeypatch.setattr(cli, "ApiClient", FakeClient)
+    monkeypatch.setattr(cli.capture, "video_duration", lambda path: 10.0)
+    args = argparse.Namespace(video=video, job=9, camera=2)
+    settings = WorkerSettings(worker_token="x")
+
+    monkeypatch.setattr(cli.service, "run_service", lambda *a, **k: None)
+    assert cli._analyze(args, settings, threading.Event()) == 0
+    assert FakeClient.instance.job_updates == [
+        (9, "running", 0, None),
+        (9, "done", 100, None),
+    ]
+
+    def explode(*a, **k):
+        raise RuntimeError("pose model missing")
+
+    monkeypatch.setattr(cli.service, "run_service", explode)
+    assert cli._analyze(args, settings, threading.Event()) == 1
+    status, error = FakeClient.instance.job_updates[-1][1], FakeClient.instance.job_updates[-1][3]
+    assert status == "failed"
+    assert "pose model missing" in error

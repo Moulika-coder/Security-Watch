@@ -1,7 +1,7 @@
 """Endpoints used by the detection worker, authenticated with a shared token."""
 
 import secrets
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import (
@@ -23,9 +23,15 @@ from fg_api.core.config import get_settings
 from fg_api.core.db import get_session_factory
 from fg_api.core.deps import DbSession
 from fg_api.core.security import decrypt_secret
-from fg_api.models import Camera, Incident, Person
+from fg_api.models import Camera, Incident, Person, VideoJob
 from fg_api.routers.settings import load_settings
-from fg_api.schemas import FaceGalleryOut, GalleryPerson, IncidentOut, WorkerCameraConfig
+from fg_api.schemas import (
+    FaceGalleryOut,
+    GalleryPerson,
+    IncidentOut,
+    VideoJobUpdate,
+    WorkerCameraConfig,
+)
 from fg_api.services import alerts, face_service, incident_service
 from fg_api.services.live_frames import MAX_FRAME_BYTES, live_frames
 from fg_api.services.realtime import hub, incident_event
@@ -104,14 +110,25 @@ async def report_incident(
     snapshot: Annotated[UploadFile | None, File()] = None,
     type: Annotated[str, Form()] = "fall",  # noqa: A002 - public form field name
     details: Annotated[str, Form()] = "",
+    video_job_id: Annotated[int | None, Form()] = None,
 ):
     camera = _camera_or_404(db, camera_id)
+    video_job = db.get(VideoJob, video_job_id) if video_job_id else None
+    if video_job_id and video_job is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Video job not found")
     if type not in incident_service.INCIDENT_TYPES:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown incident type")
     data = await snapshot.read(incident_service.MAX_SNAPSHOT_BYTES + 1) if snapshot else None
     try:
         incident = incident_service.create_incident(
-            db, camera, data, detected_at, person_id, incident_type=type, details=details
+            db,
+            camera,
+            data,
+            detected_at,
+            person_id,
+            incident_type=type,
+            details=details,
+            video_job=video_job,
         )
     except incident_service.InvalidSnapshot as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
@@ -122,6 +139,23 @@ async def report_incident(
     )
     background.add_task(alerts.send_incident_alert, incident.id, factory)  # after the response
     return incident
+
+
+@router.put("/video-jobs/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
+def update_video_job(job_id: int, body: VideoJobUpdate, db: DbSession) -> None:
+    """Progress and result reports from the analysis process."""
+    job = db.get(VideoJob, job_id)
+    if job is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Video job not found")
+    if body.status:
+        job.status = body.status
+        if body.status in ("done", "failed"):
+            job.finished_at = datetime.now(UTC)
+    if body.progress is not None:
+        job.progress = body.progress
+    if body.error is not None:
+        job.error = body.error
+    db.commit()
 
 
 @router.put("/incidents/{incident_id}/clip", status_code=status.HTTP_204_NO_CONTENT)

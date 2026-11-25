@@ -79,6 +79,36 @@ class IncidentStatus(enum.StrEnum):
     false_alarm = "false_alarm"
 
 
+class VideoJobStatus(enum.StrEnum):
+    queued = "queued"
+    running = "running"
+    done = "done"
+    failed = "failed"
+
+
+class VideoJob(Base):
+    """An uploaded video that the detector analyses for falls and theft."""
+
+    __tablename__ = "video_jobs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    filename: Mapped[str] = mapped_column(String(200))  # original name, for display only
+    stored_file: Mapped[str] = mapped_column(String(80))  # server-generated name
+    status: Mapped[str] = mapped_column(String(20), default=VideoJobStatus.queued, index=True)
+    progress: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str] = mapped_column(String(300), default="")
+    camera_id: Mapped[int | None] = mapped_column(
+        ForeignKey("cameras.id", ondelete="SET NULL", name="fk_video_jobs_camera_id"),
+        nullable=True,
+    )
+    created_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL", name="fk_video_jobs_created_by_id"),
+        nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class Incident(Base):
     __tablename__ = "incidents"
 
@@ -107,6 +137,11 @@ class Incident(Base):
     escalated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     clip_file: Mapped[str | None] = mapped_column(String(80), nullable=True)
     details: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    video_job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("video_jobs.id", ondelete="SET NULL", name="fk_incidents_video_job_id"),
+        nullable=True,
+        index=True,
+    )
 
     @property
     def has_snapshot(self) -> bool:
