@@ -254,6 +254,13 @@ export const api = {
   updateCamera: (id: number, body: Partial<CameraInput>) =>
     request<Camera>(`/cameras/${id}`, { method: "PATCH", json: body }),
   deleteCamera: (id: number) => request<void>(`/cameras/${id}`, { method: "DELETE" }),
+  /** Newest live frame with face name tags, or null when the worker is not sending video. */
+  async liveFrame(id: number): Promise<Blob | null> {
+    const res = await send(`/cameras/${id}/frame`, {}, true);
+    if (res.status === 204) return null;
+    if (!res.ok) throw new ApiError(res.status, await errorMessage(res));
+    return res.blob();
+  },
   testCamera: (id: number) => request<CameraTestResult>(`/cameras/${id}/test`, { method: "POST" }),
 
   people: () => request<Person[]>("/people"),

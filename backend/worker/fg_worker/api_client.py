@@ -59,5 +59,15 @@ class ApiClient:
         )
         res.raise_for_status()
 
+    def push_frame(self, camera_id: int, jpeg: bytes) -> bool:
+        """Send the latest annotated frame; returns whether a dashboard viewer is watching."""
+        res = self._http.put(
+            f"/api/v1/worker/cameras/{camera_id}/frame",
+            headers={**self._headers, "Content-Type": "image/jpeg"},
+            content=jpeg,
+        )
+        res.raise_for_status()
+        return bool(res.json().get("watched"))
+
     def close(self) -> None:
         self._http.close()

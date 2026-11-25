@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session, sessionmaker
 
 from fg_api.core.db import get_session_factory
-from fg_api.core.security import ACCESS, decode_token
+from fg_api.core.security import ACCESS, decode_token_claims
 from fg_api.models import User
 from fg_api.services.realtime import hub
 
@@ -18,12 +18,12 @@ POLICY_VIOLATION = 1008
 
 
 def _authenticate(token: object, factory: sessionmaker[Session]) -> bool:
-    user_id = decode_token(token, ACCESS) if isinstance(token, str) else None
-    if user_id is None:
+    claims = decode_token_claims(token, ACCESS) if isinstance(token, str) else None
+    if claims is None:
         return False
     with factory() as db:
-        user = db.get(User, user_id)
-        return bool(user and user.is_active)
+        user = db.get(User, claims[0])
+        return bool(user and user.is_active and user.token_version == claims[1])
 
 
 @router.websocket("/ws/events")

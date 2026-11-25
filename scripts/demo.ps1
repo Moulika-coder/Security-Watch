@@ -4,7 +4,8 @@
 # Keys while running:  F = simulate a fall   O = open the web app   Q = quit (stops everything)
 param(
     [switch]$NoBrowser,
-    [switch]$NoWorker
+    [switch]$NoWorker,
+    [switch]$Preview   # open a camera window with face name tags and an on-screen fall alarm
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -14,7 +15,7 @@ $url = "http://127.0.0.1:8000"
 
 # --- first-time setup (only what is missing) ------------------------------------------------
 if (-not (Test-Path ".venv") -or -not (Test-Path ".env")) { & "$PSScriptRoot\setup.ps1" }
-if (-not (Test-Path "apps\web\dist\index.html")) {
+if (-not (Test-Path "frontend\dist\index.html")) {
     Write-Warning "The web app is not built (needs Node.js). The API will run, but there is no UI."
 }
 
@@ -48,6 +49,7 @@ $workerToken = (Select-String -Path ".env" -Pattern "^FG_WORKER_TOKEN=(.*)$").Ma
 # --- start the processes, each logging to logs\ ---------------------------------------------
 $env:PYTHONUNBUFFERED = "1"
 $env:FG_CAMERA_ID = $setup.CAMERA_ID
+if ($Preview) { $env:FG_PREVIEW = "true" }
 $apiLog = Join-Path $root "logs\api.log"
 $workerLog = Join-Path $root "logs\worker.log"
 Remove-Item $apiLog, $workerLog -ErrorAction SilentlyContinue

@@ -1,6 +1,6 @@
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Response, status
 from fg_worker import capture
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -9,6 +9,7 @@ from fg_api.core.deps import AdminUser, CurrentUser, DbSession, audit
 from fg_api.core.security import decrypt_secret, encrypt_secret
 from fg_api.models import Camera
 from fg_api.schemas import CameraCreate, CameraOut, CameraTestResult, CameraUpdate
+from fg_api.services.live_frames import live_frames
 
 router = APIRouter(prefix="/cameras", tags=["cameras"])
 
@@ -52,6 +53,17 @@ def list_cameras(_: CurrentUser, db: DbSession) -> list[CameraOut]:
 @router.get("/{camera_id}", response_model=CameraOut)
 def get_camera(camera_id: int, _: CurrentUser, db: DbSession) -> CameraOut:
     return to_out(_get_or_404(db, camera_id))
+
+
+@router.get("/{camera_id}/frame")
+def live_frame(camera_id: int, _: CurrentUser, db: DbSession) -> Response:
+    """Newest annotated frame from the worker (face name tags included); 204 if none yet."""
+    _get_or_404(db, camera_id)
+    jpeg = live_frames.latest(camera_id)
+    headers = {"Cache-Control": "no-store"}
+    if jpeg is None:
+        return Response(status_code=status.HTTP_204_NO_CONTENT, headers=headers)
+    return Response(jpeg, media_type="image/jpeg", headers=headers)
 
 
 @router.post("", response_model=CameraOut, status_code=status.HTTP_201_CREATED)

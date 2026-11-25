@@ -3,6 +3,7 @@ import { formatTime, personLabel } from "../utils/format";
 import { useLoad } from "../hooks/useApi";
 import { useLive } from "../services/live";
 import { Link } from "../app/router";
+import LiveCamera from "../components/LiveCamera";
 import { Badge, Card, Empty, Loading, Notice, PageHeader, StatusBadge } from "../components/ui";
 
 export default function Dashboard() {
@@ -19,6 +20,14 @@ export default function Dashboard() {
         <Stat label="Need attention" value={openCount} tone={openCount ? "danger" : "success"} />
         <Stat label="Being handled" value={active.length - openCount} tone="warning" />
         <Stat label="Cameras" value={cameras.data?.length ?? 0} tone="primary" />
+      </div>
+
+      <div className="mb-6 grid gap-6 lg:grid-cols-2">
+        {cameras.data
+          ?.filter((camera) => camera.enabled)
+          .map((camera) => (
+            <LiveCamera key={camera.id} cameraId={camera.id} name={camera.name} />
+          ))}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">

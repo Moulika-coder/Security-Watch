@@ -12,6 +12,7 @@ from fastapi import (
     Form,
     Header,
     HTTPException,
+    Request,
     UploadFile,
     status,
 )
@@ -26,6 +27,7 @@ from fg_api.models import Camera, Person
 from fg_api.routers.settings import load_settings
 from fg_api.schemas import FaceGalleryOut, GalleryPerson, IncidentOut, WorkerCameraConfig
 from fg_api.services import alerts, face_service, incident_service
+from fg_api.services.live_frames import MAX_FRAME_BYTES, live_frames
 from fg_api.services.realtime import hub, incident_event
 
 
@@ -77,6 +79,17 @@ def face_gallery(db: DbSession) -> FaceGalleryOut:
             if p.embeddings
         ],
     )
+
+
+@router.put("/cameras/{camera_id}/frame")
+async def push_frame(camera_id: int, request: Request, db: DbSession) -> dict[str, bool]:
+    """Receive the latest annotated JPEG; tell the worker whether anyone is watching."""
+    _camera_or_404(db, camera_id)
+    data = await request.body()
+    if not data or len(data) > MAX_FRAME_BYTES or not data.startswith(b"\xff\xd8"):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Expected a JPEG image")
+    live_frames.put(camera_id, data)
+    return {"watched": live_frames.is_watched(camera_id)}
 
 
 @router.post("/incidents", response_model=IncidentOut, status_code=status.HTTP_201_CREATED)

@@ -48,6 +48,16 @@ class IdentityResolver:
     def identity(self, track_id: int) -> Match | None:
         return self._known.get(track_id)
 
+    def label_faces(self, frame: np.ndarray) -> list[tuple[DetectedFace, Match | None]]:
+        """Every visible face with its gallery match (None = unknown), for the preview window."""
+        labelled = []
+        for face in self._engine.detect(frame):
+            match = (
+                self._gallery.match(self._engine.embed(frame, face)) if len(self._gallery) else None
+            )
+            labelled.append((face, match))
+        return labelled
+
     def update(self, frame: np.ndarray, tracks: list[Track], t: float) -> None:
         for track in tracks:
             self._last_seen[track.id] = t

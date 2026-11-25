@@ -1,6 +1,7 @@
 import logging
 import queue
 import threading
+import time
 from datetime import UTC, datetime
 
 import cv2
@@ -9,6 +10,8 @@ import httpx
 from fg_worker import draw, pipeline
 from fg_worker.api_client import ApiClient
 from fg_worker.config import WorkerSettings
+from fg_worker.live import FramePublisher
+from fg_worker.preview import ALARM_SHOW_S, PreviewWindow, draw_alarm, draw_faces
 from fg_worker.vision.faces import FaceEngine, FaceGallery
 from fg_worker.vision.fall import FallDetector, FallEvent
 from fg_worker.vision.identity import IdentityResolver
@@ -107,6 +110,8 @@ def run_service(settings: WorkerSettings, stop: threading.Event) -> None:
     """Watch the configured camera and report falls to the API until stopped."""
     client = ApiClient(settings.api_url, settings.worker_token)
     reporter: IncidentReporter | None = None
+    window: PreviewWindow | None = None
+    publisher: FramePublisher | None = None
     try:
         config = _fetch_config(client, settings.camera_id, stop)
         if config is None:
@@ -119,15 +124,30 @@ def run_service(settings: WorkerSettings, stop: threading.Event) -> None:
         detector = FallDetector(config.sensitivity, config.fall_hold_seconds)
         resolver = build_resolver(settings, client, stop)
 
-        def on_fall(result: pipeline.FrameResult, event: FallEvent) -> None:
-            person = resolver.identity(event.track_id) if resolver else None
-            log.info("Fall detected: %s", person.name if person else "unknown person")
-            image = draw.annotate(result.frame, result.tracks, frozenset({event.track_id}))
+        window = PreviewWindow() if settings.preview else None
+        publisher = FramePublisher(client, config.id)
+        fallen: set[int] = set()
+        alarm = {"until": 0.0, "who": ""}  # drives the red banner on the dashboard's live view
+
+        def report(result: pipeline.FrameResult, track_id: int | None) -> None:
+            person = resolver.identity(track_id) if resolver and track_id is not None else None
+            who = person.name if person else "unknown person"
+            log.info("Fall detected: %s", who)
+            highlight = frozenset({track_id}) if track_id is not None else frozenset()
+            image = draw.annotate(result.frame, result.tracks, highlight)
             ok, jpeg = cv2.imencode(".jpg", image)
             if ok:
                 reporter.submit(
                     datetime.now(UTC), jpeg.tobytes(), person.person_id if person else None
                 )
+            if track_id is not None:
+                fallen.add(track_id)
+            alarm.update(until=time.monotonic() + ALARM_SHOW_S, who=who)
+            if window:
+                window.raise_alarm(who)
+
+        def on_fall(result: pipeline.FrameResult, event: FallEvent) -> None:
+            report(result, event.track_id)
 
         check_falls = pipeline.fall_handler(detector, on_fall)
 
@@ -135,9 +155,27 @@ def run_service(settings: WorkerSettings, stop: threading.Event) -> None:
             if resolver:
                 resolver.update(result.frame, result.tracks, result.timestamp_s)
             check_falls(result)
+            show_window = window is not None and not window.closed
+            publish = publisher.wants_frame()
+            if not (show_window or publish):
+                return
+            image = draw.annotate(result.frame, result.tracks, frozenset(fallen))
+            if resolver:
+                image = draw_faces(image, resolver.label_faces(result.frame))
+            if publish:
+                web = image.copy()
+                if time.monotonic() < alarm["until"]:
+                    web = draw_alarm(web, alarm["who"])
+                publisher.submit(web)
+            if show_window and window.show(image) == "fall":
+                report(result, None)
 
         pipeline.run(config.source, on_result, stop, settings.pose_model, settings.process_fps)
     finally:
+        if publisher:
+            publisher.close()
+        if window:
+            window.close()
         if reporter:
             reporter.close()
         client.close()
