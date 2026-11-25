@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { type Incident, api } from "../services/api";
-import { formatTime, personLabel } from "../utils/format";
+import { formatTime, personLabel, typeLabel } from "../utils/format";
 import { useAction, useLoad } from "../hooks/useApi";
 import { useLive } from "../services/live";
 import { Link } from "../app/router";
@@ -29,7 +29,7 @@ function Snapshot({ id }: { id: number }) {
 
   if (failed) return <Empty>Snapshot unavailable.</Empty>;
   if (!url) return <Loading />;
-  return <img src={url} alt="Camera frame when the fall was detected" className="w-full rounded-md" />;
+  return <img src={url} alt="Camera frame when the incident was detected" className="w-full rounded-md" />;
 }
 
 const NOTE_TONE: Record<string, "success" | "danger" | "neutral"> = {
@@ -72,6 +72,15 @@ export default function IncidentDetail({ id }: { id: number }) {
         <div className="space-y-6">
           <Card>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+              <dt className="text-text-muted">Type</dt>
+              <dd>
+                {typeLabel(data.type)}
+                {data.type === "theft" && (
+                  <span className="block text-text-muted">
+                    Suspicious hand-to-waist behaviour, not proof of theft. Please review.
+                  </span>
+                )}
+              </dd>
               <dt className="text-text-muted">Camera</dt>
               <dd>{data.camera_name}</dd>
               <dt className="text-text-muted">Detected</dt>

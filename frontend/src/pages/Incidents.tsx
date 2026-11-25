@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { type IncidentStatus, api } from "../services/api";
-import { STATUS_LABEL, formatTime, personLabel } from "../utils/format";
+import { STATUS_LABEL, formatTime, personLabel, typeLabel } from "../utils/format";
 import { useLoad } from "../hooks/useApi";
 import { useLive } from "../services/live";
 import { Link } from "../app/router";
@@ -52,6 +52,7 @@ export default function Incidents() {
               <thead className="text-text-muted">
                 <tr>
                   <th className="py-2 pr-4 font-medium">When</th>
+                  <th className="py-2 pr-4 font-medium">Type</th>
                   <th className="py-2 pr-4 font-medium">Camera</th>
                   <th className="py-2 pr-4 font-medium">Person</th>
                   <th className="py-2 font-medium">Status</th>
@@ -65,6 +66,7 @@ export default function Incidents() {
                         {formatTime(incident.detected_at)}
                       </Link>
                     </td>
+                    <td className="py-3 pr-4">{typeLabel(incident.type)}</td>
                     <td className="py-3 pr-4">{incident.camera_name}</td>
                     <td className="py-3 pr-4">{personLabel(incident.person_name)}</td>
                     <td className="py-3">

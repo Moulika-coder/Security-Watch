@@ -16,4 +16,5 @@ class WorkerSettings(BaseSettings):
     api_url: str = "http://127.0.0.1:8000"
     worker_token: str = ""
     camera_id: int = 1
+    theft_detection: bool = True  # flag reach-and-conceal gestures as possible theft
     preview: bool = False  # show a live camera window with face name tags and a fall alarm

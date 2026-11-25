@@ -39,14 +39,20 @@ def build_incident_message(
     snapshot: bytes | None = None,
     escalation_minutes: int | None = None,
 ) -> EmailMessage:
-    """A fall alert; `escalation_minutes` marks a reminder for an unacknowledged incident."""
+    """An incident alert; `escalation_minutes` marks a reminder for an unacknowledged incident."""
     camera, who, when = _clean(incident.camera_name), _who(incident), _when(incident)
     link = f"{public_url.rstrip('/')}/incidents/{incident.id}"
     escalated = escalation_minutes is not None
     prefix = "UNACKNOWLEDGED " if escalated else ""
+    theft = incident.type == "theft"
+    headline, subject = (
+        ("Possible theft (suspicious behaviour, please review)", "POSSIBLE THEFT")
+        if theft
+        else ("Fall detected", "FALL ALERT")
+    )
 
     lines = [
-        "Fall detected" if not escalated else "Fall alert still unacknowledged",
+        headline if not escalated else f"{headline.split(' (')[0]} alert still unacknowledged",
         "",
         f"Camera: {camera}",
         f"Person: {who}" + ("" if who == UNKNOWN_PERSON else " (face match, not verified)"),
@@ -57,7 +63,7 @@ def build_incident_message(
     lines += ["", f"Open the incident: {link}"]
 
     msg = EmailMessage()
-    msg["Subject"] = _clean(f"{prefix}FALL ALERT - {camera} - {who}")
+    msg["Subject"] = _clean(f"{prefix}{subject} - {camera} - {who}")
     msg["From"] = sender
     msg["To"] = sender  # real recipients go in the envelope only, so they stay private
     msg["Date"] = formatdate(localtime=True)

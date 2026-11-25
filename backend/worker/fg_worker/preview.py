@@ -1,6 +1,7 @@
 """Optional on-screen camera window for testing: face name tags, fall alarm banner and beep.
 
-Keys in the window:  F = simulate a fall   Q or Esc = close the window (worker keeps running)
+Keys in the window:  F = simulate a fall   T = simulate a theft alert
+                     Q or Esc = close the window (worker keeps running)
 """
 
 import threading
@@ -46,11 +47,11 @@ def draw_faces(frame: np.ndarray, faces: list[tuple[DetectedFace, Match | None]]
     return out
 
 
-def draw_alarm(frame: np.ndarray, who: str) -> np.ndarray:
+def draw_alarm(frame: np.ndarray, who: str, label: str = "FALL ALARM") -> np.ndarray:
     h, w = frame.shape[:2]
     cv2.rectangle(frame, (0, 0), (w - 1, h - 1), _RED, 10)
     cv2.rectangle(frame, (0, 0), (w, 48), _RED, -1)
-    cv2.putText(frame, f"FALL ALARM - {who}", (12, 34), cv2.FONT_HERSHEY_SIMPLEX, 1.0, _WHITE, 2)
+    cv2.putText(frame, f"{label} - {who}", (12, 34), cv2.FONT_HERSHEY_SIMPLEX, 1.0, _WHITE, 2)
     return frame
 
 
@@ -58,27 +59,33 @@ class PreviewWindow:
     def __init__(self) -> None:
         self._alarm_until = 0.0
         self._alarm_who = ""
+        self._alarm_label = "FALL ALARM"
         self.closed = False
 
-    def raise_alarm(self, who: str) -> None:
+    def raise_alarm(self, who: str, label: str = "FALL ALARM") -> None:
         self._alarm_until = time.monotonic() + ALARM_SHOW_S
         self._alarm_who = who
+        self._alarm_label = label
         beep_alarm()
 
     def show(self, frame: np.ndarray) -> str | None:
-        """Display a frame; returns "fall" if the simulate key was pressed."""
+        """Display a frame; returns "fall" or "theft" if a simulate key was pressed."""
         if self.closed:
             return None
         if time.monotonic() < self._alarm_until:
-            frame = draw_alarm(frame, self._alarm_who)
-        cv2.putText(frame, "F = simulate fall   Q = close", (10, frame.shape[0] - 10),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, _WHITE, 1)  # fmt: skip
+            frame = draw_alarm(frame, self._alarm_who, self._alarm_label)
+        hint = "F = simulate fall   T = simulate theft   Q = close"
+        cv2.putText(
+            frame, hint, (10, frame.shape[0] - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.5, _WHITE, 1
+        )
         cv2.imshow(WINDOW, frame)
         key = cv2.waitKey(1) & 0xFF
         if key in (ord("q"), 27) or cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
             self.close()
         elif key in (ord("f"), ord("F")):
             return "fall"
+        elif key in (ord("t"), ord("T")):
+            return "theft"
         return None
 
     def close(self) -> None:

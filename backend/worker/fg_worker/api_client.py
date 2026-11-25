@@ -47,8 +47,13 @@ class ApiClient:
         detected_at: datetime,
         jpeg: bytes,
         person_id: int | None = None,
+        incident_type: str = "fall",
     ) -> None:
-        data = {"camera_id": camera_id, "detected_at": detected_at.isoformat()}
+        data = {
+            "camera_id": camera_id,
+            "detected_at": detected_at.isoformat(),
+            "type": incident_type,
+        }
         if person_id is not None:
             data["person_id"] = person_id
         res = self._http.post(

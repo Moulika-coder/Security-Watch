@@ -101,11 +101,16 @@ async def report_incident(
     detected_at: Annotated[datetime | None, Form()] = None,
     person_id: Annotated[int | None, Form()] = None,
     snapshot: Annotated[UploadFile | None, File()] = None,
+    type: Annotated[str, Form()] = "fall",  # noqa: A002 - public form field name
 ):
     camera = _camera_or_404(db, camera_id)
+    if type not in incident_service.INCIDENT_TYPES:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown incident type")
     data = await snapshot.read(incident_service.MAX_SNAPSHOT_BYTES + 1) if snapshot else None
     try:
-        incident = incident_service.create_incident(db, camera, data, detected_at, person_id)
+        incident = incident_service.create_incident(
+            db, camera, data, detected_at, person_id, incident_type=type
+        )
     except incident_service.InvalidSnapshot as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
     hub.publish(

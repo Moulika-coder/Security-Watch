@@ -31,6 +31,15 @@ export const STATUS_LABEL: Record<IncidentStatus, string> = {
   false_alarm: "False alarm",
 };
 
+const TYPE_LABEL: Record<string, string> = {
+  fall: "Fall",
+  theft: "Possible theft",
+};
+
+export function typeLabel(type: string): string {
+  return TYPE_LABEL[type] ?? type;
+}
+
 export function personLabel(name: string | null): string {
   return name ? `${name} (face match, not verified)` : "Unknown person";
 }

@@ -1,5 +1,5 @@
 import { api } from "../services/api";
-import { formatTime, personLabel } from "../utils/format";
+import { formatTime, personLabel, typeLabel } from "../utils/format";
 import { useLoad } from "../hooks/useApi";
 import { useLive } from "../services/live";
 import { Link } from "../app/router";
@@ -45,7 +45,9 @@ export default function Dashboard() {
                     className="flex flex-wrap items-center justify-between gap-2 py-3 hover:bg-surface-muted"
                   >
                     <span>
-                      <span className="block font-medium">{incident.camera_name}</span>
+                      <span className="block font-medium">
+                        {typeLabel(incident.type)} - {incident.camera_name}
+                      </span>
                       <span className="block text-sm text-text-muted">
                         {personLabel(incident.person_name)} - {formatTime(incident.detected_at)}
                       </span>
