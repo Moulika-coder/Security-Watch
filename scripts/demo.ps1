@@ -5,7 +5,8 @@
 param(
     [switch]$NoBrowser,
     [switch]$NoWorker,
-    [switch]$Preview   # open a camera window with face name tags and an on-screen fall alarm
+    [switch]$Preview,  # open a camera window with face name tags and an on-screen fall alarm
+    [string]$Video     # test mode: analyse this video file instead of the camera
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -95,7 +96,11 @@ try {
     Read-NewLines "api" $apiLog
     if (-not $up) { throw "The API did not start - see logs\api.log" }
 
-    if (-not $NoWorker) { $procs += Start-Logged "-m fg_worker run" $workerLog }
+    if (-not $NoWorker) {
+        $workerArgs = "-m fg_worker run"
+        if ($Video) { $workerArgs += " --video `"$((Resolve-Path $Video).Path)`"" }
+        $procs += Start-Logged $workerArgs $workerLog
+    }
 
     Write-Host ""
     Write-Host "Fall Guard is running at $url" -ForegroundColor Green

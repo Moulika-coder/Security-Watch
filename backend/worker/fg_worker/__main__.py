@@ -1,6 +1,7 @@
 """Worker entry point.
 
 python -m fg_worker run                 # watch the API-configured camera, report falls
+python -m fg_worker run --video clip.mp4 [--loop]  # test: analyse a video file, raise alarms
 python -m fg_worker watch --seconds 30  # local check: no API, prints detections and falls
 python -m fg_worker identify --seconds 20  # check face recognition against the API's people
 """
@@ -78,7 +79,9 @@ def main() -> int:
     settings = WorkerSettings()
     parser = argparse.ArgumentParser(prog="fg_worker")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("run", help="watch the camera configured in the API and report falls")
+    run = sub.add_parser("run", help="watch the camera configured in the API and report incidents")
+    run.add_argument("--video", type=Path, help="test mode: analyse this video file instead")
+    run.add_argument("--loop", action="store_true", help="with --video: repeat the video")
     identify = sub.add_parser("identify", help="show who the camera recognises (needs the API)")
     identify.add_argument("--source")
     identify.add_argument("--seconds", type=float, default=15)
@@ -94,6 +97,11 @@ def main() -> int:
     stop = threading.Event()
     try:
         if args.command == "run":
+            if args.video:
+                if not args.video.is_file():
+                    parser.error(f"video file not found: {args.video}")
+                settings.video_file, settings.video_loop = args.video, args.loop
+                settings.preview = True  # a test video is for watching
             service.run_service(settings, stop)
         elif args.command == "identify":
             _identify(args, settings, stop)

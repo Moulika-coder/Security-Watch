@@ -286,7 +286,17 @@ def run_service(settings: WorkerSettings, stop: threading.Event) -> None:
                 if simulated:
                     report(result, None, simulated, "Simulated from the preview window")
 
-        pipeline.run(config.source, on_result, stop, settings.pose_model, settings.process_fps)
+        source = str(settings.video_file) if settings.video_file else config.source
+        if settings.video_file:
+            log.info("TEST MODE: analysing video file %s instead of the camera", source)
+        pipeline.run(
+            source,
+            on_result,
+            stop,
+            settings.pose_model,
+            settings.process_fps,
+            loop_file=settings.video_loop,
+        )
     finally:
         if publisher:
             publisher.close()

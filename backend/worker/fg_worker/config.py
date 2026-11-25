@@ -23,4 +23,7 @@ class WorkerSettings(BaseSettings):
     theft_carry_alarm_seconds: float = 1.5
     theft_gesture_alerts: bool = False  # also alert on repeated reach-and-conceal gestures alone
     record_clips: bool = True  # save a short video around every incident
+    # Test mode: analyse this video file instead of the camera (real alarms, clips, dashboard).
+    video_file: Path | None = None
+    video_loop: bool = False
     preview: bool = False  # show a live camera window with face name tags and a fall alarm

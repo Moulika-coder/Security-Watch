@@ -38,11 +38,62 @@ def probe(source: str, timeout_s: float = 8.0) -> tuple[bool, str, tuple[int, in
         cap.release()
 
 
-def frames(
-    source: str, stop: threading.Event, reconnect_delay_s: float = 2.0
+MAX_FILE_WIDTH = 960  # larger video is shrunk so detection keeps up with real time
+
+
+def file_frames(
+    path: str, stop: threading.Event, loop: bool = False, realtime: bool = True
 ) -> Iterator[tuple[float, np.ndarray]]:
-    """Yield (monotonic_timestamp_s, BGR frame), reconnecting if the source drops."""
+    """Yield (video_time_s, frame) from a video file, paced to real time.
+
+    Timestamps follow the video clock (so they keep increasing across loops). The generator
+    ends when the file does, unless `loop` is set.
+    """
+    offset = 0.0
+    while not stop.is_set():
+        cap = cv2.VideoCapture(path)
+        if not cap.isOpened():
+            return
+        fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
+        if not 1.0 <= fps <= 120.0:
+            fps = 25.0
+        started, count = time.monotonic(), 0
+        try:
+            while not stop.is_set():
+                ok, frame = cap.read()
+                if not ok or frame is None:
+                    break
+                width = frame.shape[1]
+                if width > MAX_FILE_WIDTH:
+                    scale = MAX_FILE_WIDTH / width
+                    frame = cv2.resize(frame, None, fx=scale, fy=scale)
+                if realtime:
+                    delay = started + count / fps - time.monotonic()
+                    if delay > 0:
+                        stop.wait(delay)
+                yield offset + count / fps, frame
+                count += 1
+        finally:
+            cap.release()
+        offset += count / fps + 1.0
+        if not loop or count == 0:
+            return
+
+
+def frames(
+    source: str,
+    stop: threading.Event,
+    reconnect_delay_s: float = 2.0,
+    loop_file: bool = False,
+) -> Iterator[tuple[float, np.ndarray]]:
+    """Yield (monotonic_timestamp_s, BGR frame), reconnecting if the source drops.
+
+    A path to an existing video file is played once (or looped) instead.
+    """
     parsed = parse_source(source)
+    if isinstance(parsed, str) and os.path.isfile(parsed):
+        yield from file_frames(parsed, stop, loop_file)
+        return
     while not stop.is_set():
         cap = _open(parsed)
         try:

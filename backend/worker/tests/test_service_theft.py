@@ -75,7 +75,7 @@ class FakeClient:
 
 
 def install_fakes(monkeypatch):
-    def fake_run(source, on_result, stop, model_path, process_fps):
+    def fake_run(source, on_result, stop, model_path, process_fps, loop_file=False):
         for step in range(round(SECONDS * 10)):
             t = step / 10
             cx, wrists, _ = scene(t)
