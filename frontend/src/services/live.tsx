@@ -1,4 +1,4 @@
-/** Live incident feed: keeps the active incidents current over the WebSocket and drives the alarm. */
+/** Live incident feed: keeps the active incidents current over the WebSocket. */
 import {
   type ReactNode,
   createContext,
@@ -10,7 +10,6 @@ import {
   useState,
 } from "react";
 import { type Incident, api, freshAccessToken } from "./api";
-import { disableSound, enableSound, startAlarm, stopAlarm } from "./alarm";
 
 const RECONNECT_MIN_MS = 1000;
 const RECONNECT_MAX_MS = 15000;
@@ -19,8 +18,6 @@ interface LiveState {
   /** Open and acknowledged incidents, newest first. */
   active: Incident[];
   connected: boolean;
-  soundOn: boolean;
-  toggleSound: () => Promise<void>;
   /** Changes whenever an incident is created or updated, so pages can refetch. */
   version: number;
   /** Apply a response from an action immediately, without waiting for the socket. */
@@ -41,7 +38,6 @@ function upsert(list: Incident[], incident: Incident): Incident[] {
 export function LiveProvider({ children }: { children: ReactNode }) {
   const [active, setActive] = useState<Incident[]>([]);
   const [connected, setConnected] = useState(false);
-  const [soundOn, setSoundOn] = useState(false);
   const [version, setVersion] = useState(0);
   const stopped = useRef(false);
 
@@ -93,30 +89,14 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     };
   }, [loadActive]);
 
-  const hasOpen = active.some((i) => i.status === "open");
-  useEffect(() => {
-    if (soundOn && hasOpen) startAlarm();
-    else stopAlarm();
-    return stopAlarm;
-  }, [soundOn, hasOpen]);
-
-  const toggleSound = useCallback(async () => {
-    if (soundOn) {
-      disableSound();
-      setSoundOn(false);
-    } else {
-      setSoundOn(await enableSound());
-    }
-  }, [soundOn]);
-
   const apply = useCallback((incident: Incident) => {
     setActive((list) => upsert(list, incident));
     setVersion((v) => v + 1);
   }, []);
 
   const value = useMemo(
-    () => ({ active, connected, soundOn, toggleSound, version, apply }),
-    [active, connected, soundOn, toggleSound, version, apply],
+    () => ({ active, connected, version, apply }),
+    [active, connected, version, apply],
   );
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;
 }
