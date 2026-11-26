@@ -13,10 +13,38 @@ function parseZone(zone: string | null): Rect | null {
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 
-/** Drag a rectangle over the live picture to mark the door/exit area for theft detection. */
-export default function ExitZoneEditor({ camera, onSaved }: { camera: Camera; onSaved: () => void }) {
+type ZoneField = "exit_zone" | "checkout_zone";
+
+const ZONES: Record<ZoneField, { title: string; help: string; label: string; box: string; tag: string }> = {
+  exit_zone: {
+    title: "Exit zone",
+    help: "Drag a box over the door or exit. Someone who has unpaid goods and walks into this box raises a possible-theft alert.",
+    label: "EXIT",
+    box: "border-cyan-400 bg-cyan-400/20",
+    tag: "bg-cyan-400",
+  },
+  checkout_zone: {
+    title: "Checkout zone",
+    help: "Drag a box over the checkout / payment area. Anyone who stands here counts as having paid, so they are not flagged afterwards. Needed (with the exit zone) to catch people leaving a trolley full without paying.",
+    label: "CHECKOUT",
+    box: "border-emerald-400 bg-emerald-400/20",
+    tag: "bg-emerald-400",
+  },
+};
+
+/** Drag a rectangle over the live picture to mark the exit or checkout area. */
+export default function ExitZoneEditor({
+  camera,
+  onSaved,
+  field = "exit_zone",
+}: {
+  camera: Camera;
+  onSaved: () => void;
+  field?: ZoneField;
+}) {
+  const zone = ZONES[field];
   const [src, setSrc] = useState<string | null>(null);
-  const [rect, setRect] = useState<Rect | null>(parseZone(camera.exit_zone));
+  const [rect, setRect] = useState<Rect | null>(parseZone(camera[field]));
   const [start, setStart] = useState<{ x: number; y: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const urlRef = useRef<string | null>(null);
@@ -61,20 +89,17 @@ export default function ExitZoneEditor({ camera, onSaved }: { camera: Camera; on
   };
   const valid = rect && rect.x2 - rect.x1 > 0.03 && rect.y2 - rect.y1 > 0.03;
 
-  const save = (zone: string | null) =>
+  const save = (value: string | null) =>
     run(async () => {
-      await api.updateCamera(camera.id, { exit_zone: zone });
-      if (zone === null) setRect(null);
+      await api.updateCamera(camera.id, { [field]: value });
+      if (value === null) setRect(null);
       onSaved();
     });
 
   return (
     <div className="mt-4 space-y-2">
-      <h3 className="text-sm font-medium">Exit zone (for theft detection)</h3>
-      <p className="text-xs text-text-muted">
-        Drag a box over the door or exit. Someone who takes an item and walks into this box raises a possible-theft
-        alert. Without a zone, walking out of view at the edge of the picture counts.
-      </p>
+      <h3 className="text-sm font-medium">{zone.title} (for theft detection)</h3>
+      <p className="text-xs text-text-muted">{zone.help}</p>
       <div
         ref={box}
         className="relative aspect-video w-full max-w-xl cursor-crosshair touch-none select-none overflow-hidden rounded-md bg-black"
@@ -89,7 +114,7 @@ export default function ExitZoneEditor({ camera, onSaved }: { camera: Camera; on
         )}
         {rect && (
           <div
-            className="pointer-events-none absolute border-2 border-cyan-400 bg-cyan-400/20"
+            className={`pointer-events-none absolute border-2 ${zone.box}`}
             style={{
               left: `${rect.x1 * 100}%`,
               top: `${rect.y1 * 100}%`,
@@ -97,7 +122,7 @@ export default function ExitZoneEditor({ camera, onSaved }: { camera: Camera; on
               height: `${(rect.y2 - rect.y1) * 100}%`,
             }}
           >
-            <span className="bg-cyan-400 px-1 text-xs font-bold text-black">EXIT</span>
+            <span className={`${zone.tag} px-1 text-xs font-bold text-black`}>{zone.label}</span>
           </div>
         )}
       </div>
@@ -111,9 +136,9 @@ export default function ExitZoneEditor({ camera, onSaved }: { camera: Camera; on
             rect && void save(`${rect.x1.toFixed(4)},${rect.y1.toFixed(4)},${rect.x2.toFixed(4)},${rect.y2.toFixed(4)}`)
           }
         >
-          Save exit zone
+          Save {zone.title.toLowerCase()}
         </Button>
-        <Button disabled={busy || !camera.exit_zone} onClick={() => void save(null)}>
+        <Button disabled={busy || !camera[field]} onClick={() => void save(null)}>
           Clear zone
         </Button>
       </div>

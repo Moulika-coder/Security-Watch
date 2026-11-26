@@ -55,7 +55,8 @@ def test_alarm_when_the_model_says_putting_into_own_bag():
 
 def test_ordinary_browsing_never_alarms():
     events = run(SceneTheftDetector(FakeJudge("BBCBBEAB"), interval_s=1.0), 10)
-    assert events == []  # carrying things and using a cart are normal
+    # carrying things and using a trolley are normal: no concealment alarm
+    assert [e for e in events if e.kind == "concealed"] == []
 
 
 def test_more_hits_can_be_required_to_cut_false_alarms():
@@ -134,3 +135,13 @@ def test_ollama_judge_survives_the_server_being_down():
     judge._http = httpx.Client(transport=httpx.MockTransport(handler))
     assert not judge.available()
     assert judge.classify(np.zeros((50, 50, 3), np.uint8)) is None
+
+
+def test_putting_products_in_a_trolley_is_reported_separately_not_as_concealment():
+    events = run(SceneTheftDetector(FakeJudge("BCEE"), interval_s=1.0), 10)
+    assert [e.kind for e in events] == ["trolley"]  # once, then quiet for the cooldown
+
+
+def test_bag_pocket_and_trolley_answers_are_both_recognised_for_one_person():
+    events = run(SceneTheftDetector(FakeJudge("EAAD"), interval_s=1.0), 10)
+    assert [e.kind for e in events] == ["trolley", "concealed"]

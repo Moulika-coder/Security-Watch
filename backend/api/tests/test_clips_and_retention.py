@@ -93,6 +93,23 @@ def test_exit_zone_is_validated_stored_and_clearable(client, admin_headers, came
     assert cleared.json()["exit_zone"] is None
 
 
+def test_checkout_zone_is_stored_validated_and_cleared_independently(
+    client, admin_headers, camera_id
+):
+    url = f"{CAMERAS}/{camera_id}"
+    both = {"exit_zone": "0.7,0.1,1,0.9", "checkout_zone": "0.1,0.5,0.4,1"}
+    ok = client.patch(url, headers=admin_headers, json=both).json()
+    assert ok["exit_zone"] == "0.7000,0.1000,1.0000,0.9000"
+    assert ok["checkout_zone"] == "0.1000,0.5000,0.4000,1.0000"
+    bad = client.patch(url, headers=admin_headers, json={"checkout_zone": "0.9,0.1,0.2,0.9"})
+    assert bad.status_code == 422
+    config = client.get(f"{WORKER}/cameras/{camera_id}", headers=WORKER_HEADERS).json()
+    assert config["checkout_zone"] == "0.1000,0.5000,0.4000,1.0000"
+    cleared = client.patch(url, headers=admin_headers, json={"checkout_zone": None}).json()
+    assert cleared["checkout_zone"] is None
+    assert cleared["exit_zone"] == "0.7000,0.1000,1.0000,0.9000"  # untouched
+
+
 def test_retention_deletes_old_incidents_and_their_files(client, camera_id, db_factory):
     old = make_incident(client, camera_id)
     new = make_incident(client, camera_id)

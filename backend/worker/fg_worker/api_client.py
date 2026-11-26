@@ -16,6 +16,7 @@ class CameraConfig:
     sensitivity: int
     fall_hold_seconds: float
     exit_zone: str | None = None
+    checkout_zone: str | None = None
 
 
 class ApiClient:

@@ -165,7 +165,8 @@ function CameraRow({ camera, onChange }: { camera: Camera; onChange: () => void 
             onCancel={() => setEditing(false)}
           />
           <p className="mt-2 text-xs text-text-muted">The detector reads these settings when it starts; restart it after changes.</p>
-          <ExitZoneEditor camera={camera} onSaved={onChange} />
+          <ExitZoneEditor camera={camera} onSaved={onChange} field="exit_zone" />
+          <ExitZoneEditor camera={camera} onSaved={onChange} field="checkout_zone" />
         </div>
       )}
     </li>

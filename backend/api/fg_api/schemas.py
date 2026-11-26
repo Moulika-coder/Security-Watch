@@ -81,6 +81,7 @@ class CameraBase(BaseModel):
     sensitivity: int = Field(default=5, ge=1, le=10)
     fall_hold_seconds: float = Field(default=3.0, ge=1.0, le=30.0)
     exit_zone: ExitZone = None
+    checkout_zone: ExitZone = None
 
 
 class CameraCreate(CameraBase):
@@ -95,6 +96,7 @@ class CameraUpdate(BaseModel):
     fall_hold_seconds: float | None = Field(default=None, ge=1.0, le=30.0)
     source: str | None = Field(default=None, min_length=1, max_length=500)
     exit_zone: ExitZone = None
+    checkout_zone: ExitZone = None
 
 
 class CameraOut(CameraBase, ORMModel):
@@ -211,6 +213,7 @@ class WorkerCameraConfig(BaseModel):
     sensitivity: int
     fall_hold_seconds: float
     exit_zone: str | None = None
+    checkout_zone: str | None = None
 
 
 # --- app settings ---

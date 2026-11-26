@@ -52,8 +52,11 @@ class FakeClient:
         self.clips: list[tuple[int, bytes]] = []
         self.job_updates: list[tuple] = []
 
+    zones = (ZONE, None)  # (exit zone, checkout zone) the fake camera is configured with
+
     def camera_config(self, camera_id):
-        return CameraConfig(camera_id, "Shop", "0", True, 5, 3.0, ZONE)
+        exit_zone, checkout_zone = FakeClient.zones
+        return CameraConfig(camera_id, "Shop", "0", True, 5, 3.0, exit_zone, checkout_zone)
 
     def face_gallery(self):
         raise AssertionError("face recognition is switched off in this test")
@@ -290,3 +293,95 @@ def test_build_vision_is_skipped_when_ollama_or_the_model_is_missing(monkeypatch
     monkeypatch.setattr(service, "OllamaJudge", NoOllama)
     assert service.build_vision(WorkerSettings(worker_token="x"), sync=True) is None
     assert service.build_vision(WorkerSettings(worker_token="x", vision_theft=False), True) is None
+
+
+# --- paying: bag / pocket vs trolley, with exit and checkout zones -------------------------------
+
+CHECKOUT_ZONE = "0.1,0.5,0.35,1.0"
+
+
+class ScriptedVision:
+    """Stands in for the vision model: emits scripted events once their time has come."""
+
+    def __init__(self, script):
+        self._script = sorted(script)  # (time, kind)
+
+    def update(self, tracks, frame, t):
+        from fg_worker.vision.scene import SceneEvent
+
+        out = []
+        while self._script and t >= self._script[0][0] and tracks:
+            _, kind = self._script.pop(0)
+            out.append(SceneEvent(tracks[0].id, t, "", kind))
+        return out
+
+    def close(self):
+        pass
+
+
+def run_shop(monkeypatch, path, script, **settings):
+    """path(t) -> person x position (None = out of view). Returns the theft reports."""
+    monkeypatch.setattr(FakeClient, "zones", (ZONE, CHECKOUT_ZONE))
+
+    def fake_run(source, on_result, stop, model_path, process_fps, **kwargs):
+        for step in range(round(SECONDS * 10)):
+            t = step / 10
+            cx = path(t)
+            tracks = [] if cx is None else [person(cx, [(cx - 0.06, 0.78), (cx + 0.06, 0.78)])]
+            on_result(pipeline.FrameResult(t, FRAME.copy(), tracks))
+
+    monkeypatch.setattr(service, "ApiClient", FakeClient)
+    monkeypatch.setattr(service, "build_resolver", lambda *a, **k: None)
+    monkeypatch.setattr(service, "build_objects", lambda s: None)
+    monkeypatch.setattr(service, "build_vision", lambda s, sync: ScriptedVision(script))
+    monkeypatch.setattr(pipeline, "run", fake_run)
+    service.run_service(
+        WorkerSettings(worker_token="x", preview=False, **settings), threading.Event()
+    )
+    return [r for r in FakeClient.instance.reports if r["type"] == "theft"]
+
+
+def walk_to_exit_without_paying(t):
+    return 0.5 if t < 6 else 0.9
+
+
+def pay_then_leave(t):
+    if t < 3:
+        return 0.5
+    return 0.2 if t < 6 else 0.9  # at the checkout from 3 to 6, then out
+
+
+def test_a_bag_or_pocket_without_paying_is_theft_immediately(monkeypatch):
+    thefts = run_shop(monkeypatch, walk_to_exit_without_paying, [(2.0, "concealed")])
+    assert len(thefts) == 1
+    assert "own bag or pocket" in thefts[0]["details"]
+
+
+def test_a_bag_or_pocket_after_paying_is_not_theft(monkeypatch):
+    thefts = run_shop(monkeypatch, pay_then_leave, [(5.0, "concealed")])  # already at the till
+    assert thefts == []
+
+
+def test_a_trolley_is_fine_while_in_the_shop_and_theft_only_when_leaving_unpaid(monkeypatch):
+    thefts = run_shop(monkeypatch, walk_to_exit_without_paying, [(1.0, "trolley")])
+    assert len(thefts) == 1
+    assert "without paying" in thefts[0]["details"]
+    # and the alarm came when they reached the exit, not when they loaded the trolley
+    assert FakeClient.instance.clips  # recorded like any incident
+
+
+def test_a_trolley_paid_for_at_the_checkout_is_never_theft(monkeypatch):
+    assert run_shop(monkeypatch, pay_then_leave, [(1.0, "trolley")]) == []
+
+
+def test_trolley_can_alarm_immediately_if_configured(monkeypatch):
+    thefts = run_shop(monkeypatch, lambda t: 0.5, [(1.0, "trolley")], trolley_alarm="immediate")
+    assert len(thefts) == 1
+    assert "trolley or basket" in thefts[0]["details"]
+
+
+def test_trolley_alarm_can_be_switched_off(monkeypatch):
+    assert (
+        run_shop(monkeypatch, walk_to_exit_without_paying, [(1.0, "trolley")], trolley_alarm="off")
+        == []
+    )

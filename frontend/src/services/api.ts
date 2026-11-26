@@ -55,6 +55,8 @@ export interface Camera {
   fall_hold_seconds: number;
   /** Door area as "x1,y1,x2,y2" fractions of the frame, or null. */
   exit_zone: string | null;
+  /** Checkout/payment area, same format. Someone who stood here counts as having paid. */
+  checkout_zone: string | null;
   source_hint: string;
   created_at: string;
 }
@@ -66,6 +68,7 @@ export interface CameraInput {
   sensitivity: number;
   fall_hold_seconds: number;
   exit_zone?: string | null;
+  checkout_zone?: string | null;
   source?: string;
 }
 

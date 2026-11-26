@@ -20,6 +20,7 @@ from fg_worker.vision.fall import FallDetector, FallEvent
 from fg_worker.vision.identity import IdentityResolver
 from fg_worker.vision.items import ItemTheftDetector, parse_zone
 from fg_worker.vision.objects import ObjectEngine
+from fg_worker.vision.payment import PaymentTracker
 from fg_worker.vision.scene import OllamaJudge, SceneTheftDetector
 from fg_worker.vision.theft import TheftDetector
 
@@ -249,6 +250,11 @@ def run_service(
             else None
         )
         zone = parse_zone(exit_zone)
+        checkout_zone = None if analysis else config.checkout_zone
+        # who has paid / leaves without paying (not meaningful for an uploaded video)
+        payment = None if analysis else PaymentTracker(checkout_zone, exit_zone)
+        if payment and settings.trolley_alarm == "exit" and not payment.can_detect_unpaid_exit:
+            log.info("Set the exit AND checkout zones on the camera to catch unpaid exits")
 
         window = PreviewWindow() if settings.preview and not analysis else None
         publisher = None if analysis else FramePublisher(client, config.id)
@@ -266,12 +272,17 @@ def run_service(
                 match = resolver.identity(track.id)
                 name = match.name if match else "UNKNOWN"
                 kind = flagged.get(track.id)
+                if payment and payment.is_paid(track.id):
+                    name += " [paid]"
                 labels[track.id] = f"{name} - {ALARM_LABELS[kind].upper()}" if kind else name
             return labels
 
         def report(
             result: pipeline.FrameResult, track_id: int | None, kind: str, details: str = ""
         ) -> None:
+            if kind == "theft" and track_id is not None and payment and payment.is_paid(track_id):
+                log.info("Ignoring a theft alert for track %s: they already paid", track_id)
+                return
             person = resolver.identity(track_id) if resolver and track_id is not None else None
             who = person.name if person else "unknown person"
             label = ALARM_LABELS[kind]
@@ -307,8 +318,9 @@ def run_service(
             image = draw.annotate(
                 result.frame, result.tracks, frozenset(flagged), person_labels(result)
             )
+            draw.draw_zones(image, zone, parse_zone(checkout_zone))
             if items:
-                draw.draw_items(image, items.items(), items.taken_item_ids(), zone, items.bags())
+                draw.draw_items(image, items.items(), items.taken_item_ids(), None, items.bags())
             if resolver:
                 if result.timestamp_s - cache["faces_t"] >= FACE_LABEL_EVERY_S:
                     cache["faces"] = resolver.label_faces(result.frame)
@@ -353,8 +365,19 @@ def run_service(
 
             if vision:
                 for seen in vision.update(result.tracks, result.frame, t):
-                    text = "A vision check saw them put a product into their own bag or clothing"
+                    if seen.kind == "trolley":
+                        if settings.trolley_alarm == "immediate":
+                            text = "A vision check saw them put products into a trolley or basket"
+                            report(result, seen.track_id, "theft", text)
+                        elif settings.trolley_alarm == "exit" and payment:
+                            payment.mark_goods(seen.track_id)  # theft only if they leave unpaid
+                        continue
+                    text = "A vision check saw them put a product into their own bag or pocket"
                     report(result, seen.track_id, "theft", text)
+            if payment:
+                for unpaid in payment.update(result.tracks, t):
+                    text = "Left through the exit without paying (products in a trolley or basket)"
+                    report(result, unpaid.track_id, "theft", text)
 
             show_window = window is not None and not window.closed
             publish = publisher is not None and publisher.wants_frame()

@@ -29,11 +29,13 @@ PROMPT = (
     "A) walking or standing, hands empty or at their sides\n"
     "B) looking at or reaching toward a shelf, nothing taken yet\n"
     "C) holding a store product in their hand\n"
-    "D) putting a product into their own bag, pocket or clothing\n"
-    "E) putting a product into a shopping basket or cart\n"
+    "D) putting a product into their own bag, backpack, pocket, clothing or other "
+    "personal baggage\n"
+    "E) putting a product into a shopping trolley, cart or basket\n"
     "Answer with the letter only."
 )
-BAG_ANSWER = "D"
+BAG_ANSWER = "D"  # into their own bag/pocket/clothing: concealed
+TROLLEY_ANSWER = "E"  # into a trolley or basket: normal until they leave without paying
 _ANSWER = re.compile(r"\b([A-E])\b")
 CROP_SIDE_PX = 448
 
@@ -109,6 +111,7 @@ class SceneEvent:
     track_id: int
     timestamp_s: float
     answers: str  # recent answers for this person, e.g. "BBCD"
+    kind: str = "concealed"  # "concealed" (own bag/pocket) or "trolley" (cart/basket)
 
 
 class SceneTheftDetector:
@@ -134,6 +137,7 @@ class SceneTheftDetector:
         self._next_at: dict[int, float] = {}
         self._history: dict[int, deque[tuple[float, str]]] = defaultdict(deque)
         self._quiet_until: dict[int, float] = {}
+        self._trolley_quiet: dict[int, float] = {}
         self._pending: set[int] = set()
         self._jobs: queue.Queue = queue.Queue(maxsize=2)
         self._results: queue.Queue = queue.Queue()
@@ -203,6 +207,9 @@ class SceneTheftDetector:
         history.append((t, answer))
         while history and t - history[0][0] > self._window:
             history.popleft()
+        if answer == TROLLEY_ANSWER and t >= self._trolley_quiet.get(track_id, -1e9):
+            self._trolley_quiet[track_id] = t + self._cooldown
+            return [SceneEvent(track_id, t, "".join(a for _, a in history), "trolley")]
         hits = sum(1 for _, a in history if a == BAG_ANSWER)
         if (
             answer == BAG_ANSWER
