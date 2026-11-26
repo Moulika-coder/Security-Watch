@@ -298,7 +298,9 @@ def run_service(
             if items and objects:
                 cache["n"] += 1
                 seen = None
-                if cache["n"] % OBJECT_EVERY == 0:
+                # while someone is holding a taken item, look at every frame so that the
+                # moment it goes into a bag is caught
+                if items.watching() or cache["n"] % OBJECT_EVERY == 0:
                     cache["objects"] = seen = objects.detect(result.frame, t)
                 for event in items.update(result.tracks, seen, t, (width, height)):
                     what = ", ".join(event.items)

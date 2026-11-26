@@ -32,7 +32,11 @@ HOLD_ROUNDS = 2  # consecutive detection rounds in hand before it counts as take
 ITEM_FORGET_S = 3.0  # items unseen this long are dropped (unless held by a person)
 EXIT_HOLD_S = 0.5  # time inside the exit zone before alerting
 LEAVE_GRACE_S = 1.5  # track missing this long near the frame edge counts as leaving
-BAG_VANISH_MIN_S = 1.0  # a taken item unseen this long near the owner's bag was put in it
+BAG_VANISH_MIN_S = 0.5  # a taken item unseen this long near the owner's bag was put in it
+BAG_ENTER_ROUNDS = 2  # detection rounds an item must sit inside a hand-held bag's box
+# A worn backpack overlaps the whole torso, so an item held in front of it is not "in" it;
+# for those only the item disappearing counts.
+OVERLAP_BAG_LABELS = frozenset({"handbag", "suitcase"})
 BAG_VANISH_MAX_S = 8.0  # ...but not if it has been gone much longer than that
 BAG_MARGIN = 0.20  # bag boxes are enlarged by this fraction when testing where an item went
 OWNER_MARGIN = 0.10  # a bag within the person's box (enlarged by this) belongs to them
@@ -55,6 +59,7 @@ class _Item:
     hold_rounds: int = 0
     holder_candidate: int | None = None
     bagged_in: str | None = None  # label of the bag it disappeared into
+    bag_rounds: int = 0  # consecutive rounds seen inside the owner's bag
 
 
 @dataclass
@@ -111,6 +116,10 @@ class ItemTheftDetector:
 
     def items(self) -> list[_Item]:
         return list(self._items.values())
+
+    def watching(self) -> bool:
+        """True while someone holds a taken item, so detection should run at full rate."""
+        return any(p.taken and not p.fired for p in self._people.values())
 
     def bags(self) -> list[tuple[DetectedObject, int | None]]:
         """Bags seen in the latest detection round with the id of the person carrying each."""
@@ -215,11 +224,23 @@ class ItemTheftDetector:
             person = self._people.get(item.holder) if item.holder is not None else None
             if person is None or person.fired or item.id not in person.taken or person.bagged:
                 continue
+            own_bags = [bag for bag, owner in self._bags if owner == item.holder]
+            seen_now = item.last_seen == t
+            if seen_now:  # still visible: is it going into a hand-held bag right now?
+                inside = any(
+                    bag.label in OVERLAP_BAG_LABELS
+                    and bag.x1 <= item.cx <= bag.x2
+                    and bag.y1 <= item.cy <= bag.y2
+                    for bag in own_bags
+                )
+                item.bag_rounds = item.bag_rounds + 1 if inside else 0
+                if item.bag_rounds >= BAG_ENTER_ROUNDS:
+                    bag = next(b for b in own_bags if b.label in OVERLAP_BAG_LABELS)
+                    person.bagged = item.bagged_in = bag.label
+                continue
             if not BAG_VANISH_MIN_S <= t - item.last_seen <= BAG_VANISH_MAX_S:
                 continue
-            for bag, owner in self._bags:
-                if owner != item.holder:
-                    continue
+            for bag in own_bags:
                 mx, my = (bag.x2 - bag.x1) * BAG_MARGIN, (bag.y2 - bag.y1) * BAG_MARGIN
                 near = bag.x1 - mx <= item.cx <= bag.x2 + mx
                 near = near and bag.y1 - my <= item.cy <= bag.y2 + my

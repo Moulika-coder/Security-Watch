@@ -191,13 +191,36 @@ def test_item_vanishing_into_the_persons_own_bag_raises_a_bagged_event():
     assert event.items == ("bottle",)
 
 
-def test_bag_alarm_waits_until_the_item_has_really_disappeared():
+def test_alarm_fires_as_soon_as_the_item_reaches_a_handbag_without_waiting_to_vanish():
     scene = Scene()
     scene.bag = handbag(*BAG_AT)
     scene.shelf_for(3.0)
     scene.take_bottle()
+    assert scene.events == []  # carried, but not at the bag yet
     scene.glide(1.0, 0.5, (0.45, 0.6), BAG_AT, (0.43, 0.6), (0.56, 0.62))
-    assert scene.events == []  # the item is still visible beside the bag
+    scene.run(1.0, 0.5, [BAG_AT, (0.56, 0.78)], bottle(0.56, 0.62))  # still visible
+    assert len(scene.events) == 1
+    assert scene.events[0].reason == "bagged"
+
+
+def test_a_backpack_needs_the_item_to_disappear_because_it_overlaps_the_body():
+    scene = Scene()
+    scene.bag = DetectedObject("backpack", 0.9, 0.38, 0.3, 0.62, 0.7)  # worn on the back
+    scene.shelf_for(3.0)
+    scene.take_bottle()  # the bottle is held in front of the body, inside that box
+    scene.run(4.0, 0.5, [(0.45, 0.6), (0.56, 0.78)], bottle(0.43, 0.6))
+    assert scene.events == []
+    scene.run(2.0, 0.5, [(0.45, 0.6), (0.56, 0.78)], None)  # now it is gone
+    assert len(scene.events) == 1
+    assert scene.events[0].bag == "backpack"
+
+
+def test_detector_asks_for_full_rate_detection_while_an_item_is_held():
+    scene = Scene()
+    scene.shelf_for(3.0)
+    assert not scene.detector.watching()
+    scene.take_bottle()
+    assert scene.detector.watching()
 
 
 def test_item_vanishing_with_no_bag_around_is_like_the_shopping_cart_and_does_not_alarm():
