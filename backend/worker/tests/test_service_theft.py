@@ -108,6 +108,7 @@ def install_fakes(monkeypatch):
     FakeClient.run_calls = fake_run.calls
     monkeypatch.setattr(service, "build_resolver", lambda *a, **k: None)
     monkeypatch.setattr(service, "build_objects", lambda settings: FakeObjects())
+    monkeypatch.setattr(service, "build_vision", lambda *a, **k: None)
     monkeypatch.setattr(pipeline, "run", fake_run)
 
 
@@ -228,6 +229,7 @@ def run_bagging(monkeypatch, objects_cls, **settings):
     monkeypatch.setattr(service, "ApiClient", FakeClient)
     monkeypatch.setattr(service, "build_resolver", lambda *a, **k: None)
     monkeypatch.setattr(service, "build_objects", lambda s: objects_cls())
+    monkeypatch.setattr(service, "build_vision", lambda *a, **k: None)
     monkeypatch.setattr(pipeline, "run", fake_run)
     service.run_service(
         WorkerSettings(worker_token="x", preview=False, **settings), threading.Event()
@@ -250,3 +252,41 @@ def test_default_settings_do_not_alarm_just_for_carrying_an_item_around(monkeypa
 
     client = run_bagging(monkeypatch, NoBagObjects)  # same behaviour, but into a cart (no bag)
     assert [r for r in client.reports if r["type"] == "theft"] == []
+
+
+def test_vision_check_raises_a_theft_alarm_even_when_no_object_is_recognised(monkeypatch):
+    """The object detector sees nothing (snacks, unseen handbag) but the vision model does."""
+    from fg_worker.vision.scene import SceneTheftDetector
+
+    class NothingRecognised(FakeObjects):
+        def detect(self, frame, t):
+            return []
+
+    class Judge:
+        def classify(self, crop):
+            return "D"
+
+    install_fakes(monkeypatch)
+    monkeypatch.setattr(service, "build_objects", lambda s: NothingRecognised())
+    monkeypatch.setattr(
+        service,
+        "build_vision",
+        lambda settings, sync: SceneTheftDetector(Judge(), interval_s=2.0, sync=True),
+    )
+    service.run_service(WorkerSettings(worker_token="x", preview=False), threading.Event())
+
+    client = FakeClient.instance
+    thefts = [r for r in client.reports if r["type"] == "theft"]
+    assert len(thefts) == 1  # one alarm, then quiet for the cooldown
+    assert "vision check" in thefts[0]["details"]
+    assert len(client.clips) == 1
+
+
+def test_build_vision_is_skipped_when_ollama_or_the_model_is_missing(monkeypatch):
+    class NoOllama(service.OllamaJudge):
+        def available(self):
+            return False
+
+    monkeypatch.setattr(service, "OllamaJudge", NoOllama)
+    assert service.build_vision(WorkerSettings(worker_token="x"), sync=True) is None
+    assert service.build_vision(WorkerSettings(worker_token="x", vision_theft=False), True) is None

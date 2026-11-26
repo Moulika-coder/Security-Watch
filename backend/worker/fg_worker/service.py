@@ -20,6 +20,7 @@ from fg_worker.vision.fall import FallDetector, FallEvent
 from fg_worker.vision.identity import IdentityResolver
 from fg_worker.vision.items import ItemTheftDetector, parse_zone
 from fg_worker.vision.objects import ObjectEngine
+from fg_worker.vision.scene import OllamaJudge, SceneTheftDetector
 from fg_worker.vision.theft import TheftDetector
 
 log = logging.getLogger("fg_worker")
@@ -174,6 +175,33 @@ def _clock(seconds: float) -> str:
     return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
 
 
+def build_vision(settings: WorkerSettings, sync: bool) -> SceneTheftDetector | None:
+    """The local vision model is optional: without Ollama the other detectors still run."""
+    if not (settings.theft_detection and settings.vision_theft):
+        return None
+    judge = OllamaJudge(settings.ollama_url, settings.vision_model)
+    if not judge.available():
+        log.warning(
+            "Vision theft check disabled: Ollama model %s not available at %s",
+            settings.vision_model,
+            settings.ollama_url,
+        )
+        judge.close()
+        return None
+    log.info("Vision theft check on (%s); loading the model...", settings.vision_model)
+    if sync:
+        judge.warm_up()  # an upload is analysed slowly anyway; start with the model ready
+    else:
+        threading.Thread(target=judge.warm_up, name="vision-warmup", daemon=True).start()
+    return SceneTheftDetector(
+        judge,
+        interval_s=settings.vision_interval_s,
+        hits_needed=settings.vision_hits_needed,
+        window_s=settings.vision_window_s,
+        sync=sync,
+    )
+
+
 def run_service(
     settings: WorkerSettings, stop: threading.Event, analysis: Analysis | None = None
 ) -> None:
@@ -184,6 +212,7 @@ def run_service(
     window: PreviewWindow | None = None
     publisher: FramePublisher | None = None
     objects: ObjectEngine | None = None
+    vision: SceneTheftDetector | None = None
     try:
         config = _fetch_config(client, analysis.camera_id if analysis else settings.camera_id, stop)
         if config is None:
@@ -199,6 +228,7 @@ def run_service(
         detector = FallDetector(config.sensitivity, config.fall_hold_seconds)
         resolver = build_resolver(settings, client, stop)
         objects = build_objects(settings)
+        vision = build_vision(settings, sync=analysis is not None)
         triggers = {t.strip() for t in settings.theft_triggers.lower().split(",")}
         carry_s = (settings.theft_carry_alarm_seconds or None) if "carry" in triggers else None
         # an uploaded video has its own layout, so the camera's exit zone does not apply
@@ -321,6 +351,11 @@ def run_service(
                     except httpx.HTTPError:
                         pass
 
+            if vision:
+                for seen in vision.update(result.tracks, result.frame, t):
+                    text = "A vision check saw them put a product into their own bag or clothing"
+                    report(result, seen.track_id, "theft", text)
+
             show_window = window is not None and not window.closed
             publish = publisher is not None and publisher.wants_frame()
             if not (show_window or publish or recorder):
@@ -358,6 +393,8 @@ def run_service(
             publisher.close()
         if window:
             window.close()
+        if vision:
+            vision.close()
         if objects:
             objects.close()
         if reporter:

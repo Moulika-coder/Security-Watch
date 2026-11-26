@@ -25,6 +25,14 @@ class WorkerSettings(BaseSettings):
     #   exit  - a person with a taken item enters the exit zone / leaves the picture
     theft_triggers: str = "bag"
     theft_carry_alarm_seconds: float = 1.5  # how long to carry before the 'carry' trigger
+    # A local vision model (Ollama) looks at each shopper and flags putting a product into
+    # their own bag/pocket. Works for items and bags the object detector cannot see.
+    vision_theft: bool = True
+    vision_model: str = "gemma3:latest"
+    ollama_url: str = "http://127.0.0.1:11434"
+    vision_interval_s: float = 1.5  # seconds of video between checks of one person
+    vision_hits_needed: int = 1  # 'into own bag' answers needed within the window
+    vision_window_s: float = 15.0
     theft_gesture_alerts: bool = False  # also alert on repeated reach-and-conceal gestures alone
     record_clips: bool = True  # save a short video around every incident
     # Test mode: analyse this video file instead of the camera (real alarms, clips, dashboard).
