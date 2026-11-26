@@ -113,7 +113,8 @@ def install_fakes(monkeypatch):
 
 def test_alarm_fires_automatically_when_an_item_is_picked_up_and_carried_away(monkeypatch):
     install_fakes(monkeypatch)
-    service.run_service(WorkerSettings(worker_token="x", preview=False), threading.Event())
+    settings = WorkerSettings(worker_token="x", preview=False, theft_triggers="carry")
+    service.run_service(settings, threading.Event())
 
     client = FakeClient.instance
     thefts = [r for r in client.reports if r["type"] == "theft"]
@@ -126,7 +127,7 @@ def test_taking_an_item_out_through_the_exit_is_reported_with_a_video_clip(monke
     install_fakes(monkeypatch)
 
     settings = WorkerSettings(
-        worker_token="x", preview=False, record_clips=True, theft_carry_alarm_seconds=0
+        worker_token="x", preview=False, record_clips=True, theft_triggers="exit"
     )
     service.run_service(settings, threading.Event())
 
@@ -146,7 +147,8 @@ def test_analysing_an_uploaded_video_files_incidents_under_the_job(monkeypatch):
     install_fakes(monkeypatch)
     FakeClient.pushed = 0
     analysis = service.Analysis(job_id=5, path="uploaded.mp4", camera_id=1, duration_s=SECONDS)
-    service.run_service(WorkerSettings(worker_token="x"), threading.Event(), analysis)
+    settings = WorkerSettings(worker_token="x", theft_triggers="carry")
+    service.run_service(settings, threading.Event(), analysis)
 
     client = FakeClient.instance
     thefts = [r for r in client.reports if r["type"] == "theft"]
@@ -188,3 +190,63 @@ def test_analyze_command_marks_the_job_done_or_failed(monkeypatch, tmp_path):
     status, error = FakeClient.instance.job_updates[-1][1], FakeClient.instance.job_updates[-1][3]
     assert status == "failed"
     assert "pose model missing" in error
+
+
+BAG_AT = (0.57, 0.62)
+
+
+def bagging_scene(t: float):
+    """Takes the bottle (as in `scene`), then hides it in their own handbag from t=8 on."""
+    if t < 8.0:
+        cx, wrists, item = scene(t)
+        return cx, wrists, item
+    f = min((t - 8.0) / 1.0, 1.0)
+    hand = (0.45 + (BAG_AT[0] - 0.45) * f, 0.6 + (BAG_AT[1] - 0.6) * f)
+    item = (0.43 + (0.56 - 0.43) * f, 0.6 + (0.62 - 0.6) * f)
+    return 0.5, [hand, (0.56, 0.78)], item if t < 9.0 else None  # hidden by the bag from t=9
+
+
+class BaggingObjects(FakeObjects):
+    def detect(self, frame, t):
+        found = []
+        _, _, item = bagging_scene(t)
+        if item is not None:
+            x, y = item
+            found.append(DetectedObject("bottle", 0.9, x - 0.02, y - 0.04, x + 0.02, y + 0.04))
+        x, y = BAG_AT
+        found.append(DetectedObject("handbag", 0.9, x - 0.05, y - 0.05, x + 0.05, y + 0.05))
+        return found
+
+
+def run_bagging(monkeypatch, objects_cls, **settings):
+    def fake_run(source, on_result, stop, model_path, process_fps, **kwargs):
+        for step in range(round(SECONDS * 10)):
+            t = step / 10
+            cx, wrists, _ = bagging_scene(t)
+            on_result(pipeline.FrameResult(t, FRAME.copy(), [person(cx, wrists)]))
+
+    monkeypatch.setattr(service, "ApiClient", FakeClient)
+    monkeypatch.setattr(service, "build_resolver", lambda *a, **k: None)
+    monkeypatch.setattr(service, "build_objects", lambda s: objects_cls())
+    monkeypatch.setattr(pipeline, "run", fake_run)
+    service.run_service(
+        WorkerSettings(worker_token="x", preview=False, **settings), threading.Event()
+    )
+    return FakeClient.instance
+
+
+def test_default_settings_alarm_when_an_item_goes_into_the_persons_own_bag(monkeypatch):
+    client = run_bagging(monkeypatch, BaggingObjects)
+    thefts = [r for r in client.reports if r["type"] == "theft"]
+    assert len(thefts) == 1
+    assert thefts[0]["details"] == "Put into their own handbag: bottle"
+    assert len(client.clips) == 1
+
+
+def test_default_settings_do_not_alarm_just_for_carrying_an_item_around(monkeypatch):
+    class NoBagObjects(BaggingObjects):
+        def detect(self, frame, t):
+            return [o for o in super().detect(frame, t) if o.label != "handbag"]
+
+    client = run_bagging(monkeypatch, NoBagObjects)  # same behaviour, but into a cart (no bag)
+    assert [r for r in client.reports if r["type"] == "theft"] == []

@@ -5,6 +5,10 @@ seconds. It counts as *taken* when it then moves away together with a person's h
 holding a taken item who walks into the exit zone (or off the edge of the frame when no zone is
 set) raises one event. Items that were already in someone's hands when first seen are treated as
 their own belongings and never trigger anything. Putting an item back clears it.
+
+Supermarket rule: a taken item that vanishes next to the carrier's OWN bag (backpack,
+handbag, suitcase) is treated as concealed in that bag. Dropping items into a shopping cart
+or basket never matches this, so ordinary shopping does not alarm.
 """
 
 import math
@@ -13,7 +17,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from fg_worker.types import MIN_VISIBILITY, Track
-from fg_worker.vision.objects import DetectedObject
+from fg_worker.vision.objects import BAG_LABELS, DetectedObject
 
 LEFT_SHOULDER, RIGHT_SHOULDER, LEFT_HIP, RIGHT_HIP = 11, 12, 23, 24
 LEFT_WRIST, RIGHT_WRIST = 15, 16
@@ -28,6 +32,10 @@ HOLD_ROUNDS = 2  # consecutive detection rounds in hand before it counts as take
 ITEM_FORGET_S = 3.0  # items unseen this long are dropped (unless held by a person)
 EXIT_HOLD_S = 0.5  # time inside the exit zone before alerting
 LEAVE_GRACE_S = 1.5  # track missing this long near the frame edge counts as leaving
+BAG_VANISH_MIN_S = 1.0  # a taken item unseen this long near the owner's bag was put in it
+BAG_VANISH_MAX_S = 8.0  # ...but not if it has been gone much longer than that
+BAG_MARGIN = 0.20  # bag boxes are enlarged by this fraction when testing where an item went
+OWNER_MARGIN = 0.10  # a bag within the person's box (enlarged by this) belongs to them
 EDGE_MARGIN = 0.05
 
 
@@ -46,6 +54,7 @@ class _Item:
     holder: int | None = None
     hold_rounds: int = 0
     holder_candidate: int | None = None
+    bagged_in: str | None = None  # label of the bag it disappeared into
 
 
 @dataclass
@@ -54,6 +63,7 @@ class _Person:
     last_bbox: tuple[float, float, float, float] = (0, 0, 0, 0)
     last_seen: float = 0.0
     in_exit_since: float | None = None
+    bagged: str | None = None  # bag label once a taken item was put in their own bag
     taken_at: float | None = None  # when they first picked something up (None = holding nothing)
     fired: bool = False
 
@@ -63,7 +73,8 @@ class ItemTheftEvent:
     track_id: int
     timestamp_s: float
     items: tuple[str, ...]
-    reason: str  # "carried", "exit_zone" or "left_frame"
+    reason: str  # "bagged", "carried", "exit_zone" or "left_frame"
+    bag: str | None = None  # which kind of bag, for "bagged"
 
 
 def parse_zone(text: str | None) -> tuple[float, float, float, float] | None:
@@ -74,11 +85,21 @@ def parse_zone(text: str | None) -> tuple[float, float, float, float] | None:
 
 
 class ItemTheftDetector:
-    def __init__(self, exit_zone: str | None = None, carry_alarm_s: float | None = None) -> None:
-        """`carry_alarm_s`: also alarm once someone has carried a taken item this long, without
-        waiting for them to reach the exit. None = only alarm on leaving."""
+    def __init__(
+        self,
+        exit_zone: str | None = None,
+        carry_alarm_s: float | None = None,
+        alarm_on_exit: bool = True,
+        alarm_on_bag: bool = True,
+    ) -> None:
+        """Triggers: `alarm_on_bag` (item put in the person's own bag), `carry_alarm_s` (alarm
+        once a taken item has been carried this long; None = off) and `alarm_on_exit` (taken
+        item leaves through the exit zone / frame edge)."""
         self._zone = parse_zone(exit_zone)
         self._carry_s = carry_alarm_s
+        self._exit_on = alarm_on_exit
+        self._bag_on = alarm_on_bag
+        self._bags: list[tuple[DetectedObject, int | None]] = []  # latest bags + owners
         self._items: dict[int, _Item] = {}
         self._people: dict[int, _Person] = {}
         self._next_id = 1
@@ -90,6 +111,10 @@ class ItemTheftDetector:
 
     def items(self) -> list[_Item]:
         return list(self._items.values())
+
+    def bags(self) -> list[tuple[DetectedObject, int | None]]:
+        """Bags seen in the latest detection round with the id of the person carrying each."""
+        return list(self._bags)
 
     def update(
         self,
@@ -106,7 +131,12 @@ class ItemTheftDetector:
             b = tr.bbox
             person.last_bbox, person.last_seen = (b.x1, b.y1, b.x2, b.y2), t
         if objects is not None:
-            self._update_items(objects, hands, t, (width, height))
+            bags = [o for o in objects if o.label in BAG_LABELS]
+            self._bags = [(bag, self._owner_of(bag, tracks)) for bag in bags]
+            stuff = [o for o in objects if o.label not in BAG_LABELS]
+            self._update_items(stuff, hands, t, (width, height))
+            if self._bag_on:
+                self._check_bagging(t)
         events = self._exit_events(tracks, t)
         self._forget(t)
         return events
@@ -165,6 +195,37 @@ class ItemTheftDetector:
                 item = self._items[best]
                 item.cx, item.cy, item.last_seen = cx, cy, t
                 self._step_item(item, obj, hands, t, size, diag)
+
+    @staticmethod
+    def _owner_of(bag: DetectedObject, tracks: list[Track]) -> int | None:
+        """The person whose (slightly enlarged) box contains the bag's centre: worn or held."""
+        cx, cy = bag.center
+        best, best_area = None, 1e9
+        for tr in tracks:
+            b = tr.bbox
+            mx, my = b.width * OWNER_MARGIN, b.height * OWNER_MARGIN
+            inside = b.x1 - mx <= cx <= b.x2 + mx and b.y1 - my <= cy <= b.y2 + my
+            if inside and b.area < best_area:
+                best, best_area = tr.id, b.area
+        return best
+
+    def _check_bagging(self, t: float) -> None:
+        """A taken item that vanished beside its carrier's own bag was put into that bag."""
+        for item in self._items.values():
+            person = self._people.get(item.holder) if item.holder is not None else None
+            if person is None or person.fired or item.id not in person.taken or person.bagged:
+                continue
+            if not BAG_VANISH_MIN_S <= t - item.last_seen <= BAG_VANISH_MAX_S:
+                continue
+            for bag, owner in self._bags:
+                if owner != item.holder:
+                    continue
+                mx, my = (bag.x2 - bag.x1) * BAG_MARGIN, (bag.y2 - bag.y1) * BAG_MARGIN
+                near = bag.x1 - mx <= item.cx <= bag.x2 + mx
+                near = near and bag.y1 - my <= item.cy <= bag.y2 + my
+                if near:
+                    person.bagged = item.bagged_in = bag.label
+                    break
 
     def _holder_near(self, obj: DetectedObject, hands, size) -> int | None:
         width, height = size
@@ -230,12 +291,16 @@ class ItemTheftDetector:
             if person.fired or not person.taken:
                 continue
             reason = None
-            if (
+            if self._bag_on and person.bagged:
+                reason = "bagged"
+            elif (
                 self._carry_s is not None
                 and person.taken_at is not None
                 and t - person.taken_at >= self._carry_s
             ):
                 reason = "carried"
+            elif not self._exit_on:
+                pass
             elif track_id in present:
                 if self._zone and self._in_zone(person.last_bbox):
                     person.in_exit_since = person.in_exit_since if person.in_exit_since else t
@@ -258,7 +323,7 @@ class ItemTheftDetector:
             if reason:
                 person.fired = True
                 labels = tuple(sorted(person.taken.values()))
-                events.append(ItemTheftEvent(track_id, t, labels, reason))
+                events.append(ItemTheftEvent(track_id, t, labels, reason, person.bagged))
         return events
 
     def _in_zone(self, bbox) -> bool:
@@ -274,7 +339,7 @@ class ItemTheftDetector:
         for item_id in [
             i
             for i, it in self._items.items()
-            if it.holder is None and t - it.last_seen > ITEM_FORGET_S
+            if t - it.last_seen > (ITEM_FORGET_S if it.holder is None else BAG_VANISH_MAX_S + 4)
         ]:
             del self._items[item_id]
         for track_id in [i for i, p in self._people.items() if t - p.last_seen > 30.0]:

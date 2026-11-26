@@ -199,10 +199,20 @@ def run_service(
         detector = FallDetector(config.sensitivity, config.fall_hold_seconds)
         resolver = build_resolver(settings, client, stop)
         objects = build_objects(settings)
-        carry_s = settings.theft_carry_alarm_seconds or None
+        triggers = {t.strip() for t in settings.theft_triggers.lower().split(",")}
+        carry_s = (settings.theft_carry_alarm_seconds or None) if "carry" in triggers else None
         # an uploaded video has its own layout, so the camera's exit zone does not apply
         exit_zone = None if analysis else config.exit_zone
-        items = ItemTheftDetector(exit_zone, carry_s) if objects else None
+        items = (
+            ItemTheftDetector(
+                exit_zone,
+                carry_s,
+                alarm_on_exit="exit" in triggers,
+                alarm_on_bag="bag" in triggers,
+            )
+            if objects
+            else None
+        )
         gestures = (
             TheftDetector(config.sensitivity)
             if settings.theft_detection and settings.theft_gesture_alerts
@@ -268,7 +278,7 @@ def run_service(
                 result.frame, result.tracks, frozenset(flagged), person_labels(result)
             )
             if items:
-                draw.draw_items(image, items.items(), items.taken_item_ids(), zone)
+                draw.draw_items(image, items.items(), items.taken_item_ids(), zone, items.bags())
             if resolver:
                 if result.timestamp_s - cache["faces_t"] >= FACE_LABEL_EVERY_S:
                     cache["faces"] = resolver.label_faces(result.frame)
@@ -293,6 +303,7 @@ def run_service(
                 for event in items.update(result.tracks, seen, t, (width, height)):
                     what = ", ".join(event.items)
                     text = {
+                        "bagged": f"Put into their own {event.bag}: {what}",
                         "carried": f"Picked up and carried away: {what}",
                         "exit_zone": f"Left through the exit with: {what}",
                         "left_frame": f"Left out of view with: {what}",

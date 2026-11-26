@@ -16,10 +16,15 @@ _BONE = (255, 160, 0)
 
 _ITEM = (0, 215, 255)  # amber
 _ZONE = (255, 200, 0)
+_BAG = (255, 0, 200)  # magenta: a bag carried by a person
 
 
 def draw_items(
-    image: np.ndarray, items: list, taken_ids: set[int], zone: tuple | None = None
+    image: np.ndarray,
+    items: list,
+    taken_ids: set[int],
+    zone: tuple | None = None,
+    bags: list | None = None,
 ) -> np.ndarray:
     """Draw tracked items (amber; red + TAKEN once a person has them) and the exit zone."""
     h, w = image.shape[:2]
@@ -27,6 +32,12 @@ def draw_items(
         p1, p2 = (int(zone[0] * w), int(zone[1] * h)), (int(zone[2] * w), int(zone[3] * h))
         cv2.rectangle(image, p1, p2, _ZONE, 1)
         cv2.putText(image, "EXIT", (p1[0] + 4, p1[1] + 16), cv2.FONT_HERSHEY_SIMPLEX, 0.5, _ZONE, 1)
+    for bag, owner in bags or []:
+        p1, p2 = (int(bag.x1 * w), int(bag.y1 * h)), (int(bag.x2 * w), int(bag.y2 * h))
+        color = _BAG if owner is not None else (150, 150, 150)
+        cv2.rectangle(image, p1, p2, color, 2)
+        text = f"OWN {bag.label.upper()}" if owner is not None else bag.label
+        cv2.putText(image, text, (p1[0], p2[1] + 16), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
     for item in items:
         taken = item.id in taken_ids
         color = _ALERT if taken else _ITEM

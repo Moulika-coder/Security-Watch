@@ -22,6 +22,10 @@ def person(cx: float, wrists, track_id: int = 1) -> Track:
     return Track(track_id, pose, pose.bbox, age=0)
 
 
+def handbag(x: float, y: float) -> DetectedObject:
+    return DetectedObject("handbag", 0.9, x - 0.05, y - 0.05, x + 0.05, y + 0.05)
+
+
 def bottle(x: float, y: float) -> DetectedObject:
     return DetectedObject("bottle", 0.9, x - 0.02, y - 0.04, x + 0.02, y + 0.04)
 
@@ -41,6 +45,7 @@ class Scene:
         self.t = 0.0
         self.step_n = 0
         self.events = []
+        self.bag = None  # a bag detected in every round, if set
 
     def step(self, cx, wrists, obj):
         tracks = [] if cx is None else [person(cx, wrists)]
@@ -48,6 +53,8 @@ class Scene:
         seen = None
         if self.step_n % 3 == 0:
             seen = [] if obj is None else [obj]
+            if self.bag is not None:
+                seen.append(self.bag)
         self.events += self.detector.update(tracks, seen, self.t, FRAME)
         self.t += STEP
 
@@ -158,3 +165,69 @@ def test_hand_merely_passing_in_front_does_not_take_it():
     # Hand is near the bottle but the bottle never moves.
     scene.run(2.0, 0.5, [(0.3, 0.55), (0.56, 0.78)], bottle(*DISPLAY))
     assert not scene.detector.taken_item_ids()
+
+
+# --- supermarket rule: into their own bag, not into the shopping cart ---------------------------
+
+BAG_AT = (0.57, 0.62)  # a handbag at the person's hip: inside their box, so it is theirs
+
+
+def put_in_bag(scene, vanish_seconds=3.0):
+    """Takes the bottle, carries it to the hip and it disappears (hidden by the bag)."""
+    scene.shelf_for(3.0)
+    scene.take_bottle()
+    scene.glide(1.0, 0.5, (0.45, 0.6), BAG_AT, (0.43, 0.6), (0.56, 0.62))
+    scene.run(vanish_seconds, 0.5, [BAG_AT, (0.56, 0.78)], None)
+
+
+def test_item_vanishing_into_the_persons_own_bag_raises_a_bagged_event():
+    scene = Scene()
+    scene.bag = handbag(*BAG_AT)
+    put_in_bag(scene)
+    assert len(scene.events) == 1
+    event = scene.events[0]
+    assert event.reason == "bagged"
+    assert event.bag == "handbag"
+    assert event.items == ("bottle",)
+
+
+def test_bag_alarm_waits_until_the_item_has_really_disappeared():
+    scene = Scene()
+    scene.bag = handbag(*BAG_AT)
+    scene.shelf_for(3.0)
+    scene.take_bottle()
+    scene.glide(1.0, 0.5, (0.45, 0.6), BAG_AT, (0.43, 0.6), (0.56, 0.62))
+    assert scene.events == []  # the item is still visible beside the bag
+
+
+def test_item_vanishing_with_no_bag_around_is_like_the_shopping_cart_and_does_not_alarm():
+    scene = Scene()
+    scene.detector = ItemTheftDetector(None, alarm_on_exit=False)  # only the bag rule is active
+    put_in_bag(scene)  # same motion, but no bag was ever detected
+    scene.run(5.0, 0.5, [(0.45, 0.6), (0.56, 0.78)], None)
+    assert scene.events == []
+
+
+def test_a_bag_that_belongs_to_somebody_else_does_not_count():
+    scene = Scene()
+    scene.bag = handbag(0.85, 0.62)  # well away from this person's box
+    put_in_bag(scene)
+    assert scene.events == []
+
+
+def test_putting_a_personal_item_in_a_bag_does_not_alarm():
+    scene = Scene()
+    scene.bag = handbag(*BAG_AT)
+    # They arrive already holding their own bottle and put it in their bag.
+    scene.run(1.5, 0.5, [(0.45, 0.6), (0.56, 0.78)], bottle(0.43, 0.6))
+    scene.glide(1.0, 0.5, (0.45, 0.6), BAG_AT, (0.43, 0.6), (0.56, 0.62))
+    scene.run(4.0, 0.5, [BAG_AT, (0.56, 0.78)], None)
+    assert scene.events == []
+
+
+def test_bag_trigger_can_be_switched_off():
+    scene = Scene()
+    scene.detector = ItemTheftDetector(ZONE, alarm_on_bag=False)
+    scene.bag = handbag(*BAG_AT)
+    put_in_bag(scene)
+    assert scene.events == []

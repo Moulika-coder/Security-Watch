@@ -18,9 +18,13 @@ class WorkerSettings(BaseSettings):
     camera_id: int = 1
     object_model: Path = Path("models/efficientdet_lite0.tflite")
     theft_detection: bool = True  # watch for items being taken out of the premises
-    # Alarm as soon as someone picks an item up and carries it away this many seconds, without
-    # waiting for them to reach the exit. 0 = only alarm when they leave.
-    theft_carry_alarm_seconds: float = 1.5
+    # What counts as theft (comma separated):
+    #   bag   - a taken item disappears into the person's OWN bag (supermarket: items put in a
+    #           shopping cart or basket never alarm)
+    #   carry - alarm shortly after any item is picked up and carried away (desk testing)
+    #   exit  - a person with a taken item enters the exit zone / leaves the picture
+    theft_triggers: str = "bag"
+    theft_carry_alarm_seconds: float = 1.5  # how long to carry before the 'carry' trigger
     theft_gesture_alerts: bool = False  # also alert on repeated reach-and-conceal gestures alone
     record_clips: bool = True  # save a short video around every incident
     # Test mode: analyse this video file instead of the camera (real alarms, clips, dashboard).

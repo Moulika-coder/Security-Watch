@@ -21,6 +21,12 @@ WATCHED_LABELS = frozenset(
 )  # fmt: skip
 
 
+# Personal bags. They are never "items": a taken item that disappears into the carrier's own
+# bag is the theft signal, whereas a shopping cart or basket (not recognised by this model)
+# is normal.
+BAG_LABELS = frozenset({"backpack", "handbag", "suitcase"})
+
+
 @dataclass(frozen=True)
 class DetectedObject:
     label: str
@@ -42,7 +48,7 @@ class ObjectEngine:
         self,
         model_path: Path = DEFAULT_MODEL,
         min_score: float = 0.35,
-        labels: frozenset[str] = WATCHED_LABELS,
+        labels: frozenset[str] = WATCHED_LABELS | BAG_LABELS,
     ) -> None:
         if not model_path.exists():
             raise FileNotFoundError(f"Object model not found at {model_path}. See README.")
