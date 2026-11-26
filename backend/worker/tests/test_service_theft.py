@@ -335,8 +335,9 @@ def run_shop(monkeypatch, path, script, **settings):
     monkeypatch.setattr(service, "build_objects", lambda s: None)
     monkeypatch.setattr(service, "build_vision", lambda s, sync: ScriptedVision(script))
     monkeypatch.setattr(pipeline, "run", fake_run)
+    options = {"payment_rules": True, "trolley_alarm": "exit", **settings}
     service.run_service(
-        WorkerSettings(worker_token="x", preview=False, **settings), threading.Event()
+        WorkerSettings(worker_token="x", preview=False, **options), threading.Event()
     )
     return [r for r in FakeClient.instance.reports if r["type"] == "theft"]
 
@@ -385,3 +386,22 @@ def test_trolley_alarm_can_be_switched_off(monkeypatch):
         run_shop(monkeypatch, walk_to_exit_without_paying, [(1.0, "trolley")], trolley_alarm="off")
         == []
     )
+
+
+def test_by_default_there_is_no_paid_exemption_bag_or_pocket_is_always_theft(monkeypatch):
+    # They stood at the checkout (would count as paid), yet putting a product in their own bag
+    # is still flagged because the payment rules are off by default.
+    thefts = run_shop(monkeypatch, pay_then_leave, [(5.0, "concealed")], payment_rules=False)
+    assert len(thefts) == 1
+    assert "own bag or pocket" in thefts[0]["details"]
+
+
+def test_by_default_trolleys_and_unpaid_exits_do_not_alarm(monkeypatch):
+    thefts = run_shop(
+        monkeypatch,
+        walk_to_exit_without_paying,
+        [(1.0, "trolley")],
+        payment_rules=False,
+        trolley_alarm="off",
+    )
+    assert thefts == []

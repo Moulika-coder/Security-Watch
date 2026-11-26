@@ -33,10 +33,14 @@ class WorkerSettings(BaseSettings):
     vision_interval_s: float = 1.5  # seconds of video between checks of one person
     vision_hits_needed: int = 1  # 'into own bag' answers needed within the window
     vision_window_s: float = 15.0
-    # Products put into a trolley / basket: 'exit' = theft only if the person then leaves
-    # through the exit area without having been at the checkout (needs both zones set on
-    # the camera); 'immediate' = alarm straight away; 'off' = ignore.
-    trolley_alarm: str = "exit"
+    # Payment rules (OFF by default): when on, people who stood at the camera's checkout zone
+    # are never flagged, and trolley_alarm='exit' flags products put into a trolley/basket
+    # only if the person then leaves through the exit zone without visiting the checkout.
+    # With them off, putting a product into their own bag, backpack, pocket or clothing is
+    # always theft, immediately, and trolleys are ignored.
+    payment_rules: bool = False
+    # 'off' = ignore trolleys; 'exit' = see payment_rules; 'immediate' = alarm straight away.
+    trolley_alarm: str = "off"
     theft_gesture_alerts: bool = False  # also alert on repeated reach-and-conceal gestures alone
     record_clips: bool = True  # save a short video around every incident
     # Test mode: analyse this video file instead of the camera (real alarms, clips, dashboard).

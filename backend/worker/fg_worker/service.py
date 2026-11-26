@@ -252,7 +252,8 @@ def run_service(
         zone = parse_zone(exit_zone)
         checkout_zone = None if analysis else config.checkout_zone
         # who has paid / leaves without paying (not meaningful for an uploaded video)
-        payment = None if analysis else PaymentTracker(checkout_zone, exit_zone)
+        use_payment = settings.payment_rules and not analysis
+        payment = PaymentTracker(checkout_zone, exit_zone) if use_payment else None
         if payment and settings.trolley_alarm == "exit" and not payment.can_detect_unpaid_exit:
             log.info("Set the exit AND checkout zones on the camera to catch unpaid exits")
 
