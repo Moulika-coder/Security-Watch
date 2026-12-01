@@ -60,6 +60,8 @@ def build_incident_message(
     ]
     if escalated:
         lines += ["", f"No one has acknowledged this after {escalation_minutes} minutes."]
+    if incident.video_job_id is not None:
+        lines += ["", "This is the only email for this video. See the app for any other alerts."]
     lines += ["", f"Open the incident: {link}"]
 
     msg = EmailMessage()
