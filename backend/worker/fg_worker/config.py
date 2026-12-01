@@ -31,8 +31,11 @@ class WorkerSettings(BaseSettings):
     vision_model: str = "gemma3:latest"
     ollama_url: str = "http://127.0.0.1:11434"
     vision_interval_s: float = 1.5  # seconds of video between checks of one person
-    vision_hits_needed: int = 1  # 'into own bag' answers needed within the window
-    vision_window_s: float = 15.0
+    # To avoid false alarms, an 'into own bag' answer must be confirmed: this many of a short
+    # burst of frames must agree (1 = alarm on a single answer, more sensitive).
+    vision_hits_needed: int = 2
+    vision_confirm_frames: int = 3
+    vision_confirm_gap_s: float = 0.5  # seconds of video between the frames of a burst
     # Payment rules (OFF by default): when on, people who stood at the camera's checkout zone
     # are never flagged, and trolley_alarm='exit' flags products put into a trolley/basket
     # only if the person then leaves through the exit zone without visiting the checkout.

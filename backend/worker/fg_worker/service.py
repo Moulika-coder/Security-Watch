@@ -198,7 +198,8 @@ def build_vision(settings: WorkerSettings, sync: bool) -> SceneTheftDetector | N
         judge,
         interval_s=settings.vision_interval_s,
         hits_needed=settings.vision_hits_needed,
-        window_s=settings.vision_window_s,
+        confirm_frames=settings.vision_confirm_frames,
+        confirm_gap_s=settings.vision_confirm_gap_s,
         sync=sync,
     )
 
@@ -329,6 +330,18 @@ def run_service(
                 image = draw_faces(image, cache["faces"])
             return image
 
+        def handle_vision(result: pipeline.FrameResult, events: list) -> None:
+            for seen in events:
+                if seen.kind == "trolley":
+                    if settings.trolley_alarm == "immediate":
+                        text = "A vision check saw them put products into a trolley or basket"
+                        report(result, seen.track_id, "theft", text)
+                    elif settings.trolley_alarm == "exit" and payment:
+                        payment.mark_goods(seen.track_id)  # theft only if they leave unpaid
+                    continue
+                text = "A vision check confirmed a product going into their own bag or pocket"
+                report(result, seen.track_id, "theft", text)
+
         def on_result(result: pipeline.FrameResult) -> None:
             t = result.timestamp_s
             height, width = result.frame.shape[:2]
@@ -365,16 +378,8 @@ def run_service(
                         pass
 
             if vision:
-                for seen in vision.update(result.tracks, result.frame, t):
-                    if seen.kind == "trolley":
-                        if settings.trolley_alarm == "immediate":
-                            text = "A vision check saw them put products into a trolley or basket"
-                            report(result, seen.track_id, "theft", text)
-                        elif settings.trolley_alarm == "exit" and payment:
-                            payment.mark_goods(seen.track_id)  # theft only if they leave unpaid
-                        continue
-                    text = "A vision check saw them put a product into their own bag or pocket"
-                    report(result, seen.track_id, "theft", text)
+                cache["last"] = result
+                handle_vision(result, vision.update(result.tracks, result.frame, t))
             if payment:
                 for unpaid in payment.update(result.tracks, t):
                     text = "Left through the exit without paying (products in a trolley or basket)"
@@ -412,6 +417,8 @@ def run_service(
             loop_file=settings.video_loop and not analysis,
             realtime_file=not analysis,
         )
+        if vision and "last" in cache:  # judge anything still unconfirmed when the video ends
+            handle_vision(cache["last"], vision.flush())
     finally:
         if publisher:
             publisher.close()

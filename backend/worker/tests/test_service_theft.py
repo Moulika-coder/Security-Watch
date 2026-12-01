@@ -315,6 +315,9 @@ class ScriptedVision:
             out.append(SceneEvent(tracks[0].id, t, "", kind))
         return out
 
+    def flush(self):
+        return []
+
     def close(self):
         pass
 

@@ -5,7 +5,8 @@ CCTV makes body-pose rules unreliable. A vision-language model understands the s
 tracked person is cropped and classified. Everything runs on this computer; nothing is uploaded.
 
 The question is a neutral multiple choice (a yes/no question made the small model say "yes" to
-everything). An alarm needs `hits_needed` "D" answers for the same person within `window_s`.
+everything). An alarm needs the "D" answer to be confirmed on a further frame a moment later,
+so a single misread does not raise anything.
 """
 
 import logging
@@ -114,28 +115,46 @@ class SceneEvent:
     kind: str = "concealed"  # "concealed" (own bag/pocket) or "trolley" (cart/basket)
 
 
+@dataclass
+class _Burst:
+    """A few frames of one person, captured close together, so an answer can be double-checked."""
+
+    track_id: int
+    started: float
+    next_at: float
+    crops: list[np.ndarray]
+
+
 class SceneTheftDetector:
-    """Samples each tracked person and alarms on repeated "putting into own bag" answers."""
+    """Samples each tracked person and alarms only on a *confirmed* "into own bag" answer.
+
+    Each sample is a short burst of frames. Only the first frame is judged unless it says "into
+    own bag"; then the following frames must agree until `hits_needed` of them do. A single
+    misread therefore raises nothing, and ordinary samples still cost one model call.
+    """
 
     def __init__(
         self,
         judge,
         interval_s: float = 1.5,
-        hits_needed: int = 1,
-        window_s: float = 15.0,
+        hits_needed: int = 2,
+        confirm_frames: int = 3,
+        confirm_gap_s: float = 0.5,
         cooldown_s: float = 60.0,
         min_height_px: int = 90,
         sync: bool = True,
     ) -> None:
         self._judge = judge
         self._interval = interval_s
-        self._needed = hits_needed
-        self._window = window_s
+        self._needed = max(hits_needed, 1)
+        self._frames = max(confirm_frames, self._needed)
+        self._gap = confirm_gap_s
         self._cooldown = cooldown_s
         self._min_h = min_height_px
         self._sync = sync
         self._next_at: dict[int, float] = {}
-        self._history: dict[int, deque[tuple[float, str]]] = defaultdict(deque)
+        self._bursts: dict[int, _Burst] = {}
+        self._history: dict[int, deque[str]] = defaultdict(lambda: deque(maxlen=12))
         self._quiet_until: dict[int, float] = {}
         self._trolley_quiet: dict[int, float] = {}
         self._pending: set[int] = set()
@@ -151,35 +170,47 @@ class SceneTheftDetector:
 
     def update(self, tracks: list[Track], frame: np.ndarray, t: float) -> list[SceneEvent]:
         events: list[SceneEvent] = []
-        while True:  # answers that arrived from the background thread
+        while True:  # verdicts that arrived from the background thread
             try:
-                track_id, when, answer = self._results.get_nowait()
+                track_id, when, answers = self._results.get_nowait()
             except queue.Empty:
                 break
             self._pending.discard(track_id)
-            events += self._record(track_id, when, answer)
+            events += self._record(track_id, when, answers)
         height = frame.shape[0]
         for track in tracks:
-            if track.id in self._pending or t < self._next_at.get(track.id, -1e9):
-                continue
-            if track.bbox.height * height < self._min_h:
+            burst = self._bursts.get(track.id)
+            if burst is None:
+                due = t >= self._next_at.get(track.id, -1e9) and track.id not in self._pending
+                if not due or track.bbox.height * height < self._min_h:
+                    continue
+            elif t < burst.next_at - 1e-6:
                 continue
             crop = crop_person(frame, track)
             if crop is None:
                 continue
-            self._next_at[track.id] = t + self._interval
-            if self._sync:
-                events += self._record(track.id, t, self._judge.classify(crop))
-            else:
-                try:
-                    self._jobs.put_nowait((track.id, t, crop))
-                    self._pending.add(track.id)
-                except queue.Full:
-                    pass  # the model is busy; try again at the next sample time
+            if burst is None:
+                burst = self._bursts[track.id] = _Burst(track.id, t, t, [])
+                self._next_at[track.id] = t + self._interval
+            burst.crops.append(crop)
+            burst.next_at = t + self._gap
+            if len(burst.crops) >= self._frames:
+                events += self._dispatch(burst)
+        # people who left (or were hidden) before their burst was complete
+        limit = self._frames * self._gap + 1.0
+        for burst in [b for b in self._bursts.values() if t - b.started > limit]:
+            events += self._dispatch(burst)
+        return events
+
+    def flush(self) -> list[SceneEvent]:
+        """Judge any unfinished bursts (called when an uploaded video ends)."""
+        events: list[SceneEvent] = []
+        for burst in list(self._bursts.values()):
+            events += self._dispatch(burst)
         return events
 
     def history(self, track_id: int) -> str:
-        return "".join(a for _, a in self._history[track_id])
+        return "".join(self._history[track_id])
 
     def close(self) -> None:
         self._stop = True
@@ -192,30 +223,53 @@ class SceneTheftDetector:
 
     # --- internals ------------------------------------------------------------------------
 
+    def _dispatch(self, burst: _Burst) -> list[SceneEvent]:
+        self._bursts.pop(burst.track_id, None)
+        if self._sync:
+            return self._record(burst.track_id, burst.started, self._judge_burst(burst.crops))
+        try:
+            self._jobs.put_nowait(burst)
+            self._pending.add(burst.track_id)
+        except queue.Full:
+            pass  # the model is busy; this person is sampled again later
+        return []
+
+    def _judge_burst(self, crops: list[np.ndarray]) -> list[str]:
+        """Judge the first frame; confirm a "bag" answer with the next ones, no more than needed."""
+        first = self._judge.classify(crops[0])
+        if first is None:
+            return []
+        answers = [first]
+        if first == BAG_ANSWER:
+            hits = 1
+            for index, crop in enumerate(crops[1:], start=1):
+                remaining = len(crops) - index
+                if hits >= self._needed or hits + remaining < self._needed:
+                    break
+                answer = self._judge.classify(crop)
+                if answer is not None:
+                    answers.append(answer)
+                    hits += answer == BAG_ANSWER
+        return answers
+
     def _loop(self) -> None:
         while not self._stop:
-            job = self._jobs.get()
-            if job is None:
+            burst = self._jobs.get()
+            if burst is None:
                 return
-            track_id, when, crop = job
-            self._results.put((track_id, when, self._judge.classify(crop)))
+            self._results.put((burst.track_id, burst.started, self._judge_burst(burst.crops)))
 
-    def _record(self, track_id: int, t: float, answer: str | None) -> list[SceneEvent]:
-        if answer is None:
+    def _record(self, track_id: int, t: float, answers: list[str]) -> list[SceneEvent]:
+        if not answers:
             return []
-        history = self._history[track_id]
-        history.append((t, answer))
-        while history and t - history[0][0] > self._window:
-            history.popleft()
-        if answer == TROLLEY_ANSWER and t >= self._trolley_quiet.get(track_id, -1e9):
+        self._history[track_id].extend(answers)
+        seen = "".join(answers)
+        if answers[0] == TROLLEY_ANSWER:
+            if t < self._trolley_quiet.get(track_id, -1e9):
+                return []
             self._trolley_quiet[track_id] = t + self._cooldown
-            return [SceneEvent(track_id, t, "".join(a for _, a in history), "trolley")]
-        hits = sum(1 for _, a in history if a == BAG_ANSWER)
-        if (
-            answer == BAG_ANSWER
-            and hits >= self._needed
-            and t >= self._quiet_until.get(track_id, -1e9)
-        ):
+            return [SceneEvent(track_id, t, seen, "trolley")]
+        if answers.count(BAG_ANSWER) >= self._needed and t >= self._quiet_until.get(track_id, -1e9):
             self._quiet_until[track_id] = t + self._cooldown
-            return [SceneEvent(track_id, t, "".join(a for _, a in history))]
+            return [SceneEvent(track_id, t, seen)]
         return []

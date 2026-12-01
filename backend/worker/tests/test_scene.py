@@ -11,18 +11,16 @@ FRAME = np.zeros((480, 640, 3), dtype=np.uint8)
 def track(track_id=1, height=0.5) -> Track:
     kp = np.zeros((33, 3), dtype=np.float32)
     top = 0.2
-    for i, (x, y) in {
-        11: (0.4, top),
-        12: (0.5, top),
-        23: (0.4, top + height),
-        24: (0.5, top + height),
-    }.items():
+    corners = {11: (0.4, top), 12: (0.5, top), 23: (0.4, top + height), 24: (0.5, top + height)}
+    for i, (x, y) in corners.items():
         kp[i] = (x, y, 0.99)
     pose = Pose(kp)
     return Track(track_id, pose, pose.bbox, age=0)
 
 
 class FakeJudge:
+    """Returns the scripted answers one per model call, then "A"."""
+
     def __init__(self, answers):
         self.answers = list(answers)
         self.calls = 0
@@ -33,81 +31,116 @@ class FakeJudge:
 
 
 def run(detector, seconds, step=0.5, tracks=None):
-    events, t = [], 0.0
-    while t < seconds:
-        events += detector.update(tracks or [track()], FRAME, t)
-        t += step
+    events = []
+    for i in range(round(seconds / step)):
+        events += detector.update(tracks or [track()], FRAME, i * step)
     return events
 
 
+def detector(answers, **options):
+    options.setdefault("interval_s", 2.0)
+    judge = FakeJudge(answers)
+    return SceneTheftDetector(judge, **options), judge
+
+
 def test_crop_is_scaled_to_the_model_size():
-    crop = crop_person(FRAME, track())
-    assert max(crop.shape[:2]) == 448
+    assert max(crop_person(FRAME, track()).shape[:2]) == 448
 
 
-def test_alarm_when_the_model_says_putting_into_own_bag():
-    judge = FakeJudge("BBCD")
-    events = run(SceneTheftDetector(judge, interval_s=1.0), 10)
+def test_a_confirmed_bag_answer_raises_the_alarm():
+    scene, _ = detector("BDD")  # first sample B; next sample says D and the next frame agrees
+    events = run(scene, 6)
     assert len(events) == 1
     assert events[0].track_id == 1
-    assert events[0].answers == "BBCD"
+    assert events[0].answers == "DD"
+    assert events[0].kind == "concealed"
 
 
-def test_ordinary_browsing_never_alarms():
-    events = run(SceneTheftDetector(FakeJudge("BBCBBEAB"), interval_s=1.0), 10)
-    # carrying things and using a trolley are normal: no concealment alarm
-    assert [e for e in events if e.kind == "concealed"] == []
+def test_a_single_misread_is_not_enough():
+    scene, judge = detector("DBB")  # "D" once, both follow-up frames disagree
+    assert run(scene, 2) == []
+    assert judge.calls == 3  # it double-checked before dismissing it
 
 
-def test_more_hits_can_be_required_to_cut_false_alarms():
-    single = run(SceneTheftDetector(FakeJudge("BDBB"), interval_s=1.0, hits_needed=2), 10)
-    assert single == []
-    repeated = run(SceneTheftDetector(FakeJudge("BDBD"), interval_s=1.0, hits_needed=2), 10)
-    assert len(repeated) == 1
+def test_two_out_of_three_frames_is_enough():
+    scene, _ = detector("DBD")
+    assert len(run(scene, 2)) == 1
 
 
-def test_hits_far_apart_do_not_add_up():
-    detector = SceneTheftDetector(
-        FakeJudge("DAAAAAAAAAAAAAAAAD"), interval_s=1.0, hits_needed=2, window_s=5
-    )
-    assert run(detector, 20) == []
+def test_stops_asking_as_soon_as_the_outcome_is_decided():
+    scene, judge = detector("DD")
+    run(scene, 1.5)
+    assert judge.calls == 2  # confirmed on the second frame, the third is not needed
+
+
+def test_ordinary_browsing_costs_one_call_per_sample_and_never_alarms():
+    scene, judge = detector("BCBAB")
+    assert run(scene, 10) == []
+    assert judge.calls == 5  # one per 2 s sample over 10 s
+
+
+def test_confirmation_can_be_turned_off():
+    scene, _ = detector("D", hits_needed=1)
+    assert len(run(scene, 2)) == 1
 
 
 def test_one_alert_then_quiet_for_the_cooldown():
-    events = run(SceneTheftDetector(FakeJudge("DDDDDDDD"), interval_s=1.0, cooldown_s=60), 10)
-    assert len(events) == 1
+    scene, _ = detector("D" * 40, cooldown_s=60)
+    assert len(run(scene, 10)) == 1
 
 
-def test_people_are_sampled_at_the_interval_and_small_ones_skipped():
-    judge = FakeJudge([])
-    detector = SceneTheftDetector(judge, interval_s=2.0)
-    run(detector, 10, tracks=[track(1), track(2, height=0.05)])  # person 2 is tiny
-    assert judge.calls == 5  # person 1 only, once every 2 s over 10 s
+def test_tiny_people_are_skipped():
+    scene, judge = detector("")
+    run(scene, 10, tracks=[track(1), track(2, height=0.05)])
+    assert judge.calls == 5  # person 1 only
 
 
 def test_no_answer_from_the_model_is_ignored():
-    judge = FakeJudge([None, None, "D"])
-    events = run(SceneTheftDetector(judge, interval_s=1.0), 5)
-    assert len(events) == 1
+    scene, _ = detector([None, "D", "D"])
+    assert len(run(scene, 4)) == 1
 
 
-def test_background_mode_delivers_answers_without_blocking():
+def test_a_person_who_leaves_after_one_frame_cannot_be_confirmed():
+    scene, judge = detector("D")
+    assert scene.update([track()], FRAME, 0.0) == []
+    events = []
+    for i in range(1, 10):
+        events += scene.update([], FRAME, i * 0.5)  # gone
+    assert events == []
+    assert judge.calls == 1
+
+
+def test_unfinished_bursts_are_judged_when_the_video_ends():
+    scene, _ = detector("DD")
+    scene.update([track()], FRAME, 0.0)
+    scene.update([track()], FRAME, 0.5)  # two frames captured, video stops here
+    assert len(scene.flush()) == 1
+
+
+def test_trolley_is_reported_separately_without_confirmation():
+    scene, judge = detector("CE")
+    events = run(scene, 4)
+    assert [e.kind for e in events] == ["trolley"]
+    assert judge.calls == 2
+
+
+def test_background_mode_delivers_verdicts_without_blocking():
     class SlowJudge:
         def classify(self, crop):
             time.sleep(0.2)
             return "D"
 
-    detector = SceneTheftDetector(SlowJudge(), interval_s=0.5, sync=False)
+    scene = SceneTheftDetector(SlowJudge(), interval_s=0.5, sync=False)
     started = time.monotonic()
-    first = detector.update([track()], FRAME, 0.0)
+    for i in range(3):
+        assert scene.update([track()], FRAME, i * 0.5) == []
     assert time.monotonic() - started < 0.15  # did not wait for the model
-    assert first == []
     events = []
     deadline = time.monotonic() + 3
     while not events and time.monotonic() < deadline:
         time.sleep(0.05)
-        events += detector.update([track()], FRAME, 1.0)
-    detector.close()
+        events += scene.update([track()], FRAME, 1.5)
+    scene.close()
     assert len(events) == 1
 
 
@@ -135,13 +168,3 @@ def test_ollama_judge_survives_the_server_being_down():
     judge._http = httpx.Client(transport=httpx.MockTransport(handler))
     assert not judge.available()
     assert judge.classify(np.zeros((50, 50, 3), np.uint8)) is None
-
-
-def test_putting_products_in_a_trolley_is_reported_separately_not_as_concealment():
-    events = run(SceneTheftDetector(FakeJudge("BCEE"), interval_s=1.0), 10)
-    assert [e.kind for e in events] == ["trolley"]  # once, then quiet for the cooldown
-
-
-def test_bag_pocket_and_trolley_answers_are_both_recognised_for_one_person():
-    events = run(SceneTheftDetector(FakeJudge("EAAD"), interval_s=1.0), 10)
-    assert [e.kind for e in events] == ["trolley", "concealed"]
