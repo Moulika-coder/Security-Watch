@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from fg_api.core.config import get_settings
 from fg_api.core.db import get_session_factory
+from fg_api.core.timing import ArrivalTimeMiddleware
 from fg_api.routers import (
     auth,
     cameras,
@@ -49,6 +50,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     app = FastAPI(title="Fall Guard API", version="0.1.0", lifespan=lifespan)
+    app.add_middleware(ArrivalTimeMiddleware)
     app.include_router(api_v1)
     _serve_web(app, get_settings().web_dist)
     return app

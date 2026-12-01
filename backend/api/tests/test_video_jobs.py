@@ -58,6 +58,39 @@ def test_upload_creates_a_queued_job_and_stores_the_file(client, admin_headers, 
     assert [j["id"] for j in client.get(VIDEOS, headers=admin_headers).json()] == [body["id"]]
 
 
+def test_upload_duration_and_analysis_times_are_recorded(
+    client, admin_headers, camera_id, mp4, db_factory, monkeypatch
+):
+    began = time.perf_counter()
+    job = upload(client, admin_headers, mp4).json()
+    elapsed = time.perf_counter() - began
+    assert 0 <= job["upload_seconds"] <= elapsed + 0.01
+    assert job["started_at"] is None and job["finished_at"] is None  # still queued
+
+    def spawn(job_id, path, cam):
+        def finish():
+            time.sleep(0.2)
+            client.put(
+                f"{WORKER}/video-jobs/{job_id}",
+                headers=WORKER_HEADERS,
+                json={"status": "done", "progress": 100},
+            )
+            return 0
+
+        return FakeProcess(finish)
+
+    runner = video_runner.VideoRunner()
+    runner.test_mode = True
+    monkeypatch.setattr(runner, "spawn", spawn)
+    runner.kick(db_factory)
+    assert wait_until(lambda: status_of(db_factory, job["id"]) == "done")
+    done = client.get(f"{VIDEOS}/{job['id']}", headers=admin_headers).json()
+    started = datetime.fromisoformat(done["started_at"])
+    finished = datetime.fromisoformat(done["finished_at"])
+    seconds = (finished.replace(tzinfo=None) - started.replace(tzinfo=None)).total_seconds()
+    assert 0.15 <= seconds < 5  # the analysis took about 0.2 s
+
+
 def test_operators_can_upload_but_anonymous_cannot(client, operator_headers, camera_id, mp4):
     assert upload(client, {}, mp4).status_code == 401
     assert upload(client, operator_headers, mp4).status_code == 201

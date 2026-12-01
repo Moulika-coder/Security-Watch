@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseTime, personLabel, timeAgo } from "./format";
+import { formatDuration, parseTime, personLabel, secondsBetween, timeAgo } from "./format";
 
 describe("parseTime", () => {
   it("treats timestamps without a zone as UTC", () => {
@@ -23,6 +23,24 @@ describe("timeAgo", () => {
 
   it("never goes negative for clock skew", () => {
     expect(timeAgo("2026-05-01T10:00:05Z", now)).toBe("0s ago");
+  });
+});
+
+describe("formatDuration", () => {
+  it("keeps precision for short times and uses minutes and hours for long ones", () => {
+    expect(formatDuration(0.84)).toBe("0.84 s");
+    expect(formatDuration(42.34)).toBe("42.3 s");
+    expect(formatDuration(59.97)).toBe("1 min 00 s");
+    expect(formatDuration(665)).toBe("11 min 05 s");
+    expect(formatDuration(3727)).toBe("1 h 02 min 07 s");
+  });
+});
+
+describe("secondsBetween", () => {
+  it("measures between timestamps, or up to now while still running", () => {
+    expect(secondsBetween("2026-05-01T10:00:00", "2026-05-01T10:01:30.500Z")).toBe(90.5);
+    const now = Date.parse("2026-05-01T10:00:20Z");
+    expect(secondsBetween("2026-05-01T10:00:00", null, now)).toBe(20);
   });
 });
 

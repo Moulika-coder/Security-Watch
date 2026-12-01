@@ -141,6 +141,8 @@ class VideoJobOut(ORMModel):
     error: str
     camera_id: int | None
     created_at: datetime
+    upload_seconds: float | None
+    started_at: datetime | None
     finished_at: datetime | None
     incident_ids: list[int] = []
 

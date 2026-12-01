@@ -89,6 +89,10 @@ export interface VideoJob {
   error: string;
   camera_id: number | null;
   created_at: string;
+  /** Seconds to receive, save and check the upload (null for older uploads). */
+  upload_seconds: number | null;
+  /** When analysis began (null while queued, and for older uploads). */
+  started_at: string | null;
   finished_at: string | null;
   /** Falls or thefts the analysis found in the video. */
   incident_ids: number[];

@@ -1,11 +1,46 @@
 import { type FormEvent, useEffect, useRef } from "react";
 import { type VideoJob, api } from "../services/api";
-import { formatTime } from "../utils/format";
+import { formatDuration, formatTime, secondsBetween } from "../utils/format";
 import { useAction, useLoad } from "../hooks/useApi";
 import { Link } from "../app/router";
 import { Badge, Button, Card, Empty, Loading, Notice, PageHeader } from "../components/ui";
 
 const POLL_MS = 2000;
+
+/** How long the upload and the analysis of one video took. */
+function JobTiming({ job }: { job: VideoJob }) {
+  const finished = job.status === "done" || job.status === "failed";
+  const rows: [string, string][] = [];
+  if (job.upload_seconds !== null && job.upload_seconds !== undefined) {
+    rows.push(["Upload", formatDuration(job.upload_seconds)]);
+  } else {
+    rows.push(["Upload", "not recorded"]);
+  }
+  if (job.status === "queued") {
+    rows.push(["Waiting in queue", formatDuration(secondsBetween(job.created_at, null))]);
+  } else if (job.started_at) {
+    const waited = secondsBetween(job.created_at, job.started_at);
+    if (waited >= 1) rows.push(["Waited in queue", formatDuration(waited)]);
+    const analysed = formatDuration(secondsBetween(job.started_at, job.finished_at));
+    rows.push(finished ? ["Analysis", analysed] : ["Analysing for", analysed]);
+  } else if (finished) {
+    rows.push(["Analysis", "not recorded"]);
+  }
+  if (finished && job.finished_at) {
+    const total = (job.upload_seconds ?? 0) + secondsBetween(job.created_at, job.finished_at);
+    rows.push([job.upload_seconds == null ? "Upload finished to result" : "Total", formatDuration(total)]);
+  }
+  return (
+    <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+      {rows.map(([label, value]) => (
+        <div key={label} className="flex gap-1">
+          <dt className="text-text-muted">{label}:</dt>
+          <dd className="font-medium tabular-nums">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 function JobResult({ job }: { job: VideoJob }) {
   if (job.status === "failed") return <Notice>Analysis failed: {job.error || "unknown error"}</Notice>;
@@ -120,6 +155,7 @@ export default function TestVideos() {
                     </Button>
                   </div>
                 </div>
+                <JobTiming job={job} />
                 <JobResult job={job} />
               </li>
             ))}

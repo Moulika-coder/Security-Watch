@@ -1,10 +1,21 @@
 """Upload a video and have it analysed for falls and theft."""
 
+import time
 import uuid
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    status,
+)
 from fg_worker import capture
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -38,6 +49,7 @@ def _get_or_404(db: Session, job_id: int) -> VideoJob:
 
 @router.post("", response_model=VideoJobOut, status_code=status.HTTP_201_CREATED)
 def upload_video(
+    request: Request,
     user: CurrentUser,
     db: DbSession,
     factory: Annotated[sessionmaker[Session], Depends(get_session_factory)],
@@ -74,7 +86,14 @@ def upload_video(
         path.unlink(missing_ok=True)
         raise
 
-    job = VideoJob(filename=name, stored_file=stored, camera_id=camera.id, created_by_id=user.id)
+    job = VideoJob(
+        filename=name,
+        stored_file=stored,
+        camera_id=camera.id,
+        created_by_id=user.id,
+        # from the first byte of the request until the file was saved and verified
+        upload_seconds=round(time.perf_counter() - request.state.received_at, 2),
+    )
     db.add(job)
     audit(db, user, "video_upload", name)
     db.commit()

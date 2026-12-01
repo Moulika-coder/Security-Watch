@@ -91,6 +91,7 @@ class VideoRunner:
             if job is None:
                 return None
             job.status, job.progress = VideoJobStatus.running, 0
+            job.started_at = datetime.now(UTC)
             db.commit()
             return job.id, video_path(job), job.camera_id
 
