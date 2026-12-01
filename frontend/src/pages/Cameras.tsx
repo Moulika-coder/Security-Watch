@@ -63,7 +63,7 @@ function CameraForm({
       </Field>
       <Field
         label="Use"
-        hint="Home security alerts on an unrecognised person leaving with things. Enrol family members under People."
+        hint="Home security alerts on unrecognised people at night or with covered faces, or leaving with things. Enrol family members under People."
       >
         <Select value={form.mode} onChange={(e) => set("mode", e.target.value as CameraInput["mode"])}>
           <option value="shop">Shop (theft)</option>

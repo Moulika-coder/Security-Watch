@@ -149,7 +149,7 @@ class SceneTheftDetector:
         target: str = BAG_ANSWER,
         trolley: str | None = TROLLEY_ANSWER,
     ) -> None:
-        """`target` is the answer that raises an event (after confirmation)."""
+        """`target` holds the answer letters that raise an event (after confirmation)."""
         self._target = target
         self._trolley = trolley
         self._judge = judge
@@ -248,7 +248,7 @@ class SceneTheftDetector:
         if first is None:
             return []
         answers = [first]
-        if first == self._target:
+        if first in self._target:
             hits = 1
             for index, crop in enumerate(crops[1:], start=1):
                 remaining = len(crops) - index
@@ -257,7 +257,7 @@ class SceneTheftDetector:
                 answer = self._judge.classify(crop)
                 if answer is not None:
                     answers.append(answer)
-                    hits += answer == self._target
+                    hits += answer in self._target
         return answers
 
     def _loop(self) -> None:
@@ -277,7 +277,7 @@ class SceneTheftDetector:
                 return []
             self._trolley_quiet[track_id] = t + self._cooldown
             return [SceneEvent(track_id, t, seen, "trolley")]
-        if answers.count(self._target) >= self._needed and t >= self._quiet_until.get(
+        if sum(a in self._target for a in answers) >= self._needed and t >= self._quiet_until.get(
             track_id, -1e9
         ):
             self._quiet_until[track_id] = t + self._cooldown

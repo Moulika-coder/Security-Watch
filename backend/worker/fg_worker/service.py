@@ -20,12 +20,14 @@ from fg_worker.vision.fall import FallDetector, FallEvent
 from fg_worker.vision.home import (
     CARRYING_ANSWER,
     HOME_PROMPT,
+    MASKED_ANSWER,
     VISION_ITEMS,
     HomeGuard,
 )
 from fg_worker.vision.identity import IdentityResolver
 from fg_worker.vision.items import ItemTheftDetector, parse_zone
-from fg_worker.vision.objects import ObjectEngine
+from fg_worker.vision.lowlight import in_hours
+from fg_worker.vision.objects import PERSON_LABEL, ObjectEngine
 from fg_worker.vision.payment import PaymentTracker
 from fg_worker.vision.scene import OllamaJudge, SceneTheftDetector
 from fg_worker.vision.theft import TheftDetector
@@ -212,7 +214,7 @@ def build_vision(
         confirm_gap_s=settings.vision_confirm_gap_s,
         sync=sync,
         # at home the question is whether they carry things; there are no trolleys
-        **({"target": CARRYING_ANSWER, "trolley": None} if home else {}),
+        **({"target": CARRYING_ANSWER + MASKED_ANSWER, "trolley": None} if home else {}),
     )
 
 
@@ -360,21 +362,26 @@ def run_service(
 
         def handle_intruders(result: pipeline.FrameResult, events: list) -> None:
             for event in events:
-                how = {
-                    "exit_zone": "through the door",
-                    "left_view": "out of view",
-                    "video_ended": "(seen until the video ended)",
+                things = ", ".join(event.items)
+                text = {
+                    "night": "Unknown person in the home at night",
+                    "masked": "Unknown person with their face covered",
+                    "exit_zone": f"Unknown person leaving through the door with: {things}",
+                    "left_view": f"Unknown person leaving out of view with: {things}",
+                    "video_ended": f"Unknown person with: {things} (seen until the video ended)",
                 }[event.reason]
-                text = f"Unknown person leaving {how} with: {', '.join(event.items)}"
-                if event.reason == "video_ended":
-                    text = f"Unknown person with: {', '.join(event.items)} {how}"
+                if event.reason in ("night", "masked") and things:
+                    text += f", carrying: {things}"
                 shot = cache["seen"].get(event.track_id)
                 report(result, event.track_id, "intrusion", text, shot)
 
         def handle_vision(result: pipeline.FrameResult, events: list) -> None:
             for seen in events:
-                if guard:  # home: the answer means "carrying things"
-                    guard.mark_carrying(seen.track_id, VISION_ITEMS)
+                if guard:  # home: the answer means "face covered" or "carrying things"
+                    if MASKED_ANSWER in seen.answers:
+                        guard.mark_masked(seen.track_id)
+                    else:
+                        guard.mark_carrying(seen.track_id, VISION_ITEMS)
                     continue
                 if seen.kind == "trolley":
                     if settings.trolley_alarm == "immediate":
@@ -396,6 +403,7 @@ def run_service(
                 for track in result.tracks:
                     cache["seen"][track.id] = result
             check_falls(result)
+            seen_objects = None  # object detections, on the frames where that detector ran
             if gestures:
                 for gesture in gestures.update(result.tracks, t, (width, height)):
                     report(result, gesture.track_id, "theft", "Repeated reach-and-conceal gestures")
@@ -405,7 +413,7 @@ def run_service(
                 # while someone is holding a taken item, look at every frame so that the
                 # moment it goes into a bag is caught
                 if items.watching() or cache["n"] % OBJECT_EVERY == 0:
-                    cache["objects"] = seen = objects.detect(result.frame, t)
+                    cache["objects"] = seen = seen_objects = objects.detect(result.frame, t)
                 for event in items.update(result.tracks, seen, t, (width, height)):
                     what = ", ".join(event.items)
                     text = {
@@ -433,7 +441,13 @@ def run_service(
                         for label in items.taken_by(track.id):
                             guard.mark_carrying(track.id, label)
                 known = [tr.id for tr in result.tracks if resolver and resolver.identity(tr.id)]
-                handle_intruders(result, guard.update(result.tracks, t, known))
+                clock = not analysis and in_hours(datetime.now().time(), settings.night_hours)
+                night = settings.night_alert and (result.dark or clock)
+                handle_intruders(result, guard.update(result.tracks, t, known, night))
+                # body tracking often fails in the dark: a detected person still counts
+                if night and not result.tracks and seen_objects is not None:
+                    if any(o.label == PERSON_LABEL for o in seen_objects):
+                        handle_intruders(result, guard.person_sighted(t))
             if payment:
                 for unpaid in payment.update(result.tracks, t):
                     text = "Left through the exit without paying (products in a trolley or basket)"

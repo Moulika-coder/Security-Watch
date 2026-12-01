@@ -47,7 +47,7 @@ def build_incident_message(
     headline, subject = {
         "theft": ("Possible theft (suspicious behaviour, please review)", "POSSIBLE THEFT"),
         "intrusion": (
-            "Unknown person leaving home with items (please check now)",
+            "Intruder alert: unrecognised person at home (please check now)",
             "INTRUDER ALERT",
         ),
     }.get(incident.type, ("Fall detected", "FALL ALERT"))

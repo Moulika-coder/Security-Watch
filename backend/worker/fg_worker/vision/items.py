@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from fg_worker.types import MIN_VISIBILITY, Track
-from fg_worker.vision.objects import BAG_LABELS, DetectedObject
+from fg_worker.vision.objects import BAG_LABELS, PERSON_LABEL, DetectedObject
 
 LEFT_SHOULDER, RIGHT_SHOULDER, LEFT_HIP, RIGHT_HIP = 11, 12, 23, 24
 LEFT_WRIST, RIGHT_WRIST = 15, 16
@@ -147,7 +147,7 @@ class ItemTheftDetector:
         if objects is not None:
             bags = [o for o in objects if o.label in BAG_LABELS]
             self._bags = [(bag, self._owner_of(bag, tracks)) for bag in bags]
-            stuff = [o for o in objects if o.label not in BAG_LABELS]
+            stuff = [o for o in objects if o.label not in BAG_LABELS | {PERSON_LABEL}]
             self._update_items(stuff, hands, t, (width, height))
             if self._bag_on:
                 self._check_bagging(t)

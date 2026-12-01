@@ -429,7 +429,16 @@ class FakeResolver:
         return []
 
 
-def run_home(monkeypatch, known=False, carrying=True, analysis=None, mode="home"):
+def run_home(
+    monkeypatch,
+    known=False,
+    carrying=True,
+    analysis=None,
+    mode="home",
+    night_hours="",
+    dark=False,
+    script=None,
+):
     """A person carries things (per the vision check) and walks to the door."""
 
     class HomeClient(FakeClient):
@@ -441,12 +450,14 @@ def run_home(monkeypatch, known=False, carrying=True, analysis=None, mode="home"
             t = step / 10
             cx = 0.5 if t < 6 else 0.9
             tracks = [person(cx, [(cx - 0.06, 0.78), (cx + 0.06, 0.78)])]
-            on_result(pipeline.FrameResult(t, FRAME.copy(), tracks))
+            on_result(pipeline.FrameResult(t, FRAME.copy(), tracks, dark))
 
     asked = {}
 
     def build_vision(settings, sync, home=False):
         asked["home"] = home
+        if script is not None:
+            return script
         return ScriptedVision([(2.0, "concealed")] if carrying else [])
 
     monkeypatch.setattr(service, "ApiClient", HomeClient)
@@ -455,7 +466,9 @@ def run_home(monkeypatch, known=False, carrying=True, analysis=None, mode="home"
     monkeypatch.setattr(service, "build_vision", build_vision)
     monkeypatch.setattr(pipeline, "run", fake_run)
     service.run_service(
-        WorkerSettings(worker_token="x", preview=False), threading.Event(), analysis
+        WorkerSettings(worker_token="x", preview=False, night_hours=night_hours),
+        threading.Event(),
+        analysis,
     )
     return FakeClient.instance.reports, asked
 
@@ -509,6 +522,34 @@ def test_home_vision_check_asks_about_carrying(monkeypatch):
     monkeypatch.setattr(service, "OllamaJudge", Judge)
     detector = service.build_vision(WorkerSettings(worker_token="x"), sync=True, home=True)
     assert "carrying household items" in created["prompt"]
-    assert (detector._target, detector._trolley) == ("B", None)
+    assert (detector._target, detector._trolley) == ("BD", None)
     shop = service.build_vision(WorkerSettings(worker_token="x"), sync=True)
     assert shop._target == "D"
+
+
+def test_dark_scene_unknown_person_is_reported_at_once_as_a_night_intruder(monkeypatch):
+    reports, _ = run_home(monkeypatch, carrying=False, dark=True)
+    assert [r["type"] for r in reports] == ["intrusion"]
+    assert reports[0]["details"] == "Unknown person in the home at night"
+
+
+def test_dark_scene_family_member_is_not_reported(monkeypatch):
+    reports, _ = run_home(monkeypatch, known=True, carrying=False, dark=True)
+    assert reports == []
+
+
+def test_night_alert_can_be_switched_off(monkeypatch):
+    settings_hours = "00:00-23:59"  # clock says night, but the alert is disabled below
+    monkeypatch.setenv("FG_NIGHT_ALERT", "false")
+    reports, _ = run_home(monkeypatch, carrying=False, dark=True, night_hours=settings_hours)
+    assert reports == []
+
+
+def test_covered_face_answer_from_the_vision_model_raises_the_alarm(monkeypatch):
+    class MaskedVision(ScriptedVision):
+        def update(self, tracks, frame, t):
+            events = super().update(tracks, frame, t)
+            return [type(e)(e.track_id, e.timestamp_s, "DD", e.kind) for e in events]
+
+    reports, _ = run_home(monkeypatch, script=MaskedVision([(1.0, "concealed")]))
+    assert [r["details"] for r in reports] == ["Unknown person with their face covered"]

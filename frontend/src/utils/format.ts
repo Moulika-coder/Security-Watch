@@ -53,7 +53,7 @@ export const STATUS_LABEL: Record<IncidentStatus, string> = {
 const TYPE_LABEL: Record<string, string> = {
   fall: "Fall",
   theft: "Possible theft",
-  intrusion: "Intruder leaving with items",
+  intrusion: "Intruder alert",
 };
 
 export function typeLabel(type: string): string {

@@ -45,6 +45,10 @@ class WorkerSettings(BaseSettings):
     # 'off' = ignore trolleys; 'exit' = see payment_rules; 'immediate' = alarm straight away.
     trolley_alarm: str = "off"
     theft_gesture_alerts: bool = False  # also alert on repeated reach-and-conceal gestures alone
+    # Home mode, night: alert on any unrecognised person. 'Night' is a dark picture, or (live
+    # camera) the clock being inside night_hours ("" = judge by darkness only).
+    night_alert: bool = True
+    night_hours: str = "22:00-06:00"
     record_clips: bool = True  # save a short video around every incident
     # Test mode: analyse this video file instead of the camera (real alarms, clips, dashboard).
     video_file: Path | None = None

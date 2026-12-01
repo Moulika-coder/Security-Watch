@@ -83,7 +83,10 @@ def test_upload_duration_and_analysis_times_are_recorded(
     runner.test_mode = True
     monkeypatch.setattr(runner, "spawn", spawn)
     runner.kick(db_factory)
-    assert wait_until(lambda: status_of(db_factory, job["id"]) == "done")
+    # wait for the runner thread to finish completely: the in-memory test database has one
+    # connection, so reading while it is still writing is unreliable
+    assert wait_until(lambda: not runner._active)
+    assert status_of(db_factory, job["id"]) == "done"
     done = client.get(f"{VIDEOS}/{job['id']}", headers=admin_headers).json()
     started = datetime.fromisoformat(done["started_at"])
     finished = datetime.fromisoformat(done["finished_at"])

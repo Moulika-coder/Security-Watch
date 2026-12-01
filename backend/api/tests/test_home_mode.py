@@ -67,6 +67,6 @@ def test_intrusion_incident_sends_an_intruder_email_once_with_no_reminder(
     assert res.status_code == 201
     assert res.json()["type"] == "intrusion"
     assert sent[0]["Subject"] == "INTRUDER ALERT - Hall - Unknown person"
-    assert "Unknown person leaving home" in sent[0].get_body(("plain",)).get_content()
+    assert "unrecognised person at home" in sent[0].get_body(("plain",)).get_content()
     assert alerts.run_escalation_pass(db_factory, datetime.now(UTC) + timedelta(hours=1)) == 0
     assert len(sent) == 1

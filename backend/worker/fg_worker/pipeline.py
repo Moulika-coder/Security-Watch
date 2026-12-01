@@ -8,6 +8,12 @@ import numpy as np
 from fg_worker import capture
 from fg_worker.types import Track
 from fg_worker.vision.fall import FallDetector, FallEvent
+from fg_worker.vision.lowlight import (
+    DARK_BRIGHTNESS,
+    VERY_DARK_BRIGHTNESS,
+    brightness,
+    enhance,
+)
 from fg_worker.vision.pose import DEFAULT_MODEL, PoseDetector
 from fg_worker.vision.tracker import IoUTracker
 
@@ -17,6 +23,7 @@ class FrameResult:
     timestamp_s: float
     frame: np.ndarray
     tracks: list[Track]
+    dark: bool = False  # the camera picture was dark (and has been brightened)
 
 
 def run(
@@ -43,8 +50,14 @@ def run(
             if ts - last < min_interval:
                 continue
             last = ts
-            tracks = tracker.update(detector.detect(frame, ts))
-            on_result(FrameResult(ts, frame, tracks))
+            level = brightness(frame)
+            dark = level < DARK_BRIGHTNESS
+            original = frame
+            if dark:
+                frame = enhance(frame)  # objects, faces, snapshots and clips see this one
+            pose_input = frame if level < VERY_DARK_BRIGHTNESS else original
+            tracks = tracker.update(detector.detect(pose_input, ts))
+            on_result(FrameResult(ts, frame, tracks, dark))
     finally:
         detector.close()
 

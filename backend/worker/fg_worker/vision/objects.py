@@ -26,6 +26,8 @@ WATCHED_LABELS = frozenset(
 # bag is the theft signal, whereas a shopping cart or basket (not recognised by this model)
 # is normal.
 BAG_LABELS = frozenset({"backpack", "handbag", "suitcase"})
+# Used as a fall-back sign of someone being there when body tracking fails in the dark.
+PERSON_LABEL = "person"
 
 
 @dataclass(frozen=True)
@@ -49,7 +51,7 @@ class ObjectEngine:
         self,
         model_path: Path = DEFAULT_MODEL,
         min_score: float = 0.35,
-        labels: frozenset[str] = WATCHED_LABELS | BAG_LABELS,
+        labels: frozenset[str] = WATCHED_LABELS | BAG_LABELS | {PERSON_LABEL},
     ) -> None:
         if not model_path.exists():
             raise FileNotFoundError(f"Object model not found at {model_path}. See README.")
