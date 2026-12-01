@@ -290,7 +290,7 @@ export default function People() {
 
   return (
     <>
-      <PageHeader title="People" />
+      <PageHeader title="People" subtitle="Household members and staff the system should recognise." />
       {isAdmin && <AddPerson onAdded={people.reload} />}
       <Card>
         {people.error && <Notice>{people.error}</Notice>}

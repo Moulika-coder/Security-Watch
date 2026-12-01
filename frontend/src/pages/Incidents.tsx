@@ -4,6 +4,7 @@ import { STATUS_LABEL, formatTime, personLabel, typeLabel } from "../utils/forma
 import { useLoad } from "../hooks/useApi";
 import { useLive } from "../services/live";
 import { Link } from "../app/router";
+import { IncidentIcon } from "../components/icons";
 import { Badge, Button, Card, Empty, Loading, Notice, PageHeader, Select, StatusBadge } from "../components/ui";
 
 const PAGE_SIZE = 25;
@@ -23,6 +24,7 @@ export default function Incidents() {
     <>
       <PageHeader
         title="Incidents"
+        subtitle="Every alert, with its snapshot and recording."
         actions={
           <Select
             aria-label="Filter by status"
@@ -31,7 +33,7 @@ export default function Incidents() {
               setStatus(e.target.value as IncidentStatus | "");
               setOffset(0);
             }}
-            className="w-auto"
+            className="!w-52"
           >
             <option value="">All statuses</option>
             {(Object.keys(STATUS_LABEL) as IncidentStatus[]).map((s) => (
@@ -49,7 +51,7 @@ export default function Incidents() {
         ) : page.data?.items.length ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="text-text-muted">
+              <thead className="border-b border-border text-xs tracking-wide text-text-muted uppercase">
                 <tr>
                   <th className="py-2 pr-4 font-medium">When</th>
                   <th className="py-2 pr-4 font-medium">Type</th>
@@ -60,13 +62,18 @@ export default function Incidents() {
               </thead>
               <tbody className="divide-y divide-border">
                 {page.data.items.map((incident) => (
-                  <tr key={incident.id} className="hover:bg-surface-muted">
+                  <tr key={incident.id} className="transition hover:bg-surface-muted">
                     <td className="py-3 pr-4">
-                      <Link to={`/incidents/${incident.id}`} className="text-primary underline">
+                      <Link to={`/incidents/${incident.id}`} className="font-semibold text-primary hover:underline">
                         {formatTime(incident.detected_at)}
                       </Link>
                     </td>
-                    <td className="py-3 pr-4">{typeLabel(incident.type)}</td>
+                    <td className="py-3 pr-4">
+                      <span className="flex items-center gap-3">
+                        <IncidentIcon type={incident.type} />
+                        {typeLabel(incident.type)}
+                      </span>
+                    </td>
                     <td className="py-3 pr-4">{incident.camera_name}</td>
                     <td className="py-3 pr-4">
                       {personLabel(incident.person_name)}

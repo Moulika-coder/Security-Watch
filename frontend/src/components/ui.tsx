@@ -11,13 +11,15 @@ import {
 } from "react";
 import type { IncidentStatus } from "../services/api";
 import { STATUS_LABEL } from "../utils/format";
+import { Icon } from "./icons";
 
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 
 const VARIANT: Record<Variant, string> = {
-  primary: "bg-primary text-primary-contrast hover:opacity-90",
-  secondary: "bg-surface text-text border border-border hover:bg-surface-muted",
-  danger: "bg-danger text-danger-contrast hover:opacity-90",
+  primary:
+    "bg-linear-to-r from-primary to-accent text-primary-contrast shadow-md hover:brightness-110 active:brightness-95",
+  secondary: "bg-surface-muted/70 text-text border border-border hover:border-primary hover:bg-surface-muted",
+  danger: "bg-danger text-danger-contrast shadow-md hover:brightness-110 active:brightness-95",
   ghost: "text-text-muted hover:bg-surface-muted hover:text-text",
 };
 
@@ -30,7 +32,7 @@ export function Button({
     <button
       type="button"
       {...props}
-      className={`inline-flex min-h-(--layout-control-height) items-center justify-center gap-2 rounded-md px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${VARIANT[variant]} ${className}`}
+      className={`inline-flex min-h-(--layout-control-height) items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${VARIANT[variant]} ${className}`}
     />
   );
 }
@@ -43,16 +45,27 @@ export function Card({
   children: ReactNode;
 }) {
   return (
-    <section className={`rounded-lg border border-border bg-surface p-4 shadow-sm ${className}`}>
+    <section className={`panel animate-rise min-w-0 rounded-lg border border-border p-5 shadow-md ${className}`}>
       {children}
     </section>
   );
 }
 
-export function PageHeader({ title, actions }: { title: string; actions?: ReactNode }) {
+export function PageHeader({
+  title,
+  subtitle,
+  actions,
+}: {
+  title: string;
+  subtitle?: string;
+  actions?: ReactNode;
+}) {
   return (
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-xl font-bold">{title}</h1>
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 className="text-2xl font-bold">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm text-text-muted">{subtitle}</p>}
+      </div>
       {actions}
     </div>
   );
@@ -71,8 +84,9 @@ const TONE: Record<Tone, string> = {
 export function Badge({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
   return (
     <span
-      className={`inline-block rounded-full px-2 py-1 text-xs font-medium whitespace-nowrap ${TONE[tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border border-current/20 px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap capitalize ${TONE[tone]}`}
     >
+      <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
       {children}
     </span>
   );
@@ -90,7 +104,7 @@ export function StatusBadge({ status }: { status: IncidentStatus }) {
 }
 
 const CONTROL =
-  "w-full rounded-md border border-border bg-surface px-3 text-sm text-text placeholder:text-text-muted";
+  "w-full rounded-md border border-border bg-surface-muted/60 px-3 text-sm text-text transition placeholder:text-text-muted hover:border-primary/60 focus:border-primary focus:bg-surface";
 
 export function Field({
   label,
@@ -143,18 +157,34 @@ export function Notice({
     warning: "bg-warning-soft text-warning",
   }[tone];
   return (
-    <p role={tone === "danger" ? "alert" : "status"} className={`rounded-md p-3 text-sm ${style}`}>
-      {children}
+    <p
+      role={tone === "danger" ? "alert" : "status"}
+      className={`flex items-start gap-2 rounded-md border border-current/25 p-3 text-sm ${style}`}
+    >
+      <Icon name={tone === "success" ? "check" : "alert"} className="mt-0.5 size-4" />
+      <span>{children}</span>
     </p>
   );
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="py-8 text-center text-sm text-text-muted">{children}</p>;
+  return (
+    <div className="flex flex-col items-center gap-3 py-10 text-center text-sm text-text-muted">
+      <span className="inline-flex size-12 items-center justify-center rounded-full bg-primary-soft text-primary">
+        <Icon name="shield" className="size-6" />
+      </span>
+      <p>{children}</p>
+    </div>
+  );
 }
 
 export function Loading() {
-  return <p className="py-8 text-center text-sm text-text-muted">Loading...</p>;
+  return (
+    <p role="status" className="flex items-center justify-center gap-3 py-10 text-sm text-text-muted">
+      <span className="size-4 animate-spin rounded-full border-2 border-border border-t-primary" aria-hidden="true" />
+      Loading...
+    </p>
+  );
 }
 
 export function errorText(error: unknown): string {

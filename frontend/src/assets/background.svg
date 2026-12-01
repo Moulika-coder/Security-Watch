@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" fill="none" preserveAspectRatio="xMidYMid slice">
+  <!-- Original artwork for Security Watch: a protected home watched over by a radar sweep. -->
+  <defs>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0H0V48" stroke="#4f86f7" stroke-opacity="0.13" stroke-width="1"/>
+    </pattern>
+    <radialGradient id="fade" cx="0.72" cy="0.28" r="0.85">
+      <stop offset="0" stop-color="#fff" stop-opacity="1"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0.15"/>
+    </radialGradient>
+    <mask id="soft"><rect width="1600" height="1000" fill="url(#fade)"/></mask>
+    <linearGradient id="sweep" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2dd4ee" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#2dd4ee" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <g mask="url(#soft)">
+    <rect width="1600" height="1000" fill="url(#grid)"/>
+
+    <!-- radar -->
+    <g stroke="#3b9bff" stroke-opacity="0.35" stroke-width="1.5">
+      <circle cx="1270" cy="300" r="90"/>
+      <circle cx="1270" cy="300" r="170"/>
+      <circle cx="1270" cy="300" r="260"/>
+      <circle cx="1270" cy="300" r="360" stroke-dasharray="3 10"/>
+      <path d="M880 300H1660M1270 -80V690" stroke-opacity="0.2"/>
+    </g>
+    <path d="M1270 300L1590 135A360 360 0 0 1 1628 262Z" fill="url(#sweep)"/>
+    <g fill="#2dd4ee">
+      <circle cx="1420" cy="205" r="5" fill-opacity="0.8"/>
+      <circle cx="1152" cy="418" r="4" fill-opacity="0.55"/>
+      <circle cx="1345" cy="470" r="3" fill-opacity="0.45"/>
+    </g>
+
+    <!-- shield with eye -->
+    <g stroke="#4f9dff" stroke-opacity="0.55" stroke-width="2.5" stroke-linejoin="round">
+      <path d="M1270 195l92 36v68c0 62-39 112-92 136-53-24-92-74-92-136v-68z"/>
+      <path d="M1222 303c26-34 70-34 96 0-26 34-70 34-96 0z"/>
+      <circle cx="1270" cy="303" r="13"/>
+    </g>
+
+    <!-- skyline and a protected house -->
+    <g stroke="#4f86f7" stroke-opacity="0.32" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M0 915H1600"/>
+      <path d="M40 915V760h86v155M62 788h14M92 788h14M62 822h14M92 822h14M62 856h14M92 856h14"/>
+      <path d="M150 915V820h70v95M250 915V700h96v215M272 732h18M308 732h18M272 772h18M308 772h18M272 812h18M308 812h18"/>
+      <path d="M390 915V775l130-100 130 100v140"/>
+      <path d="M370 790l150-116 150 116M470 915v-82h52v82M560 800h52v44h-52zM586 800v44M560 822h52"/>
+      <path d="M590 728v-42h30v66"/>
+      <path d="M700 915V845h64v70M800 915V790h74v125M900 915V855h120v60"/>
+      <path d="M1370 915V780h80v135M1480 915V720h92v195M1500 752h18M1536 752h18M1500 792h18M1536 792h18"/>
+    </g>
+
+    <!-- wall camera watching the house -->
+    <g stroke="#2dd4ee" stroke-opacity="0.45" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M900 560h120v46H900zM1020 571l34 -9v44l-34 -9M930 606v34h-42M888 622v36"/>
+      <circle cx="1038" cy="583" r="3"/>
+      <path d="M900 575L712 700M900 596L752 760" stroke-opacity="0.22" stroke-dasharray="4 9"/>
+    </g>
+
+    <!-- connected sensors -->
+    <g stroke="#4f9dff" stroke-opacity="0.28" stroke-width="1.5">
+      <path d="M120 210L260 150L380 245L520 170L640 255M260 150L300 60M380 245L350 360"/>
+    </g>
+    <g fill="#4f9dff" fill-opacity="0.45">
+      <circle cx="120" cy="210" r="4"/><circle cx="260" cy="150" r="6"/><circle cx="380" cy="245" r="4"/>
+      <circle cx="520" cy="170" r="5"/><circle cx="640" cy="255" r="4"/><circle cx="300" cy="60" r="3"/>
+      <circle cx="350" cy="360" r="3"/>
+    </g>
+  </g>
+</svg>

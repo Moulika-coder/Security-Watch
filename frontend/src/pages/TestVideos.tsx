@@ -104,7 +104,7 @@ export default function TestVideos() {
 
   return (
     <>
-      <PageHeader title="Test videos" />
+      <PageHeader title="Test videos" subtitle="Upload footage and let the detectors review it." />
       <Card className="mb-6">
         <h2 className="mb-1 font-medium">Upload a video to analyse</h2>
         <p className="mb-3 text-sm text-text-muted">
@@ -113,7 +113,7 @@ export default function TestVideos() {
         </p>
         <form onSubmit={submit} className="flex flex-wrap items-center gap-3">
           <input ref={input} type="file" required accept="video/*,.mkv" className="text-sm" />
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex items-center gap-2 text-sm whitespace-nowrap">
             Analyse as
             <Select value={mode} onChange={(e) => setMode(e.target.value as CameraMode)}>
               <option value="shop">Shop theft</option>

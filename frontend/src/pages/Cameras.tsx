@@ -191,7 +191,7 @@ export default function Cameras() {
 
   return (
     <>
-      <PageHeader title="Cameras" />
+      <PageHeader title="Cameras" subtitle="Where to watch, what to look for, and the exit area." />
       {isAdmin && (
         <Card className="mb-6">
           <h2 className="mb-3 font-medium">Add a camera</h2>

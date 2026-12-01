@@ -236,7 +236,7 @@ export default function Settings() {
   const { user } = useAuth();
   return (
     <>
-      <PageHeader title="Settings" />
+      <PageHeader title="Settings" subtitle="Alerts, retention and user accounts." />
       <div className="space-y-6">
         {user?.role === "admin" && <AlertSettings />}
         {user?.role === "admin" && <Users />}

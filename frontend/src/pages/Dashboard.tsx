@@ -1,9 +1,10 @@
 import { api } from "../services/api";
-import { formatTime, personLabel, typeLabel } from "../utils/format";
+import { formatTime, personLabel, timeAgo, typeLabel } from "../utils/format";
 import { useLoad } from "../hooks/useApi";
 import { useLive } from "../services/live";
 import { Link } from "../app/router";
 import LiveCamera from "../components/LiveCamera";
+import { Icon, type IconName, IncidentIcon } from "../components/icons";
 import { Badge, Card, Empty, Loading, Notice, PageHeader, StatusBadge } from "../components/ui";
 
 export default function Dashboard() {
@@ -12,27 +13,59 @@ export default function Dashboard() {
   const recent = useLoad(() => api.incidents({ limit: 8 }), [version]);
 
   const openCount = active.filter((i) => i.status === "open").length;
+  const enabled = cameras.data?.filter((camera) => camera.enabled) ?? [];
 
   return (
     <>
-      <PageHeader title="Dashboard" />
+      <PageHeader title="Dashboard" subtitle="What is happening across your cameras right now." />
+
+      <section
+        className={`panel animate-rise mb-6 flex flex-wrap items-center justify-between gap-4 rounded-lg border p-6 shadow-md ${
+          openCount ? "border-danger/60" : "border-success/50"
+        }`}
+      >
+        <div className="flex items-center gap-4">
+          <span
+            className={`inline-flex size-14 items-center justify-center rounded-full ${
+              openCount ? "bg-danger-soft text-danger" : "bg-success-soft text-success"
+            }`}
+          >
+            <Icon name={openCount ? "alert" : "shield"} className="size-7" />
+          </span>
+          <div>
+            <h2 className="!text-xl font-bold">
+              {openCount
+                ? `${openCount} incident${openCount === 1 ? "" : "s"} waiting for review`
+                : "Nothing waiting for review"}
+            </h2>
+            <p className="text-sm text-text-muted">
+              {openCount ? "Check the clip and acknowledge each one." : "New alerts will appear here as they arrive."}
+            </p>
+          </div>
+        </div>
+        <Link
+          to="/incidents"
+          className="inline-flex items-center gap-2 rounded-md bg-linear-to-r from-primary to-accent px-4 py-2.5 text-sm font-semibold text-primary-contrast shadow-md transition hover:brightness-110"
+        >
+          View incidents <Icon name="arrow" className="size-4" />
+        </Link>
+      </section>
+
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <Stat label="Need attention" value={openCount} tone={openCount ? "danger" : "success"} />
-        <Stat label="Being handled" value={active.length - openCount} tone="warning" />
-        <Stat label="Cameras" value={cameras.data?.length ?? 0} tone="primary" />
+        <Stat label="Need attention" value={openCount} icon="bell" tone={openCount ? "danger" : "success"} />
+        <Stat label="Being handled" value={active.length - openCount} icon="activity" tone="warning" />
+        <Stat label="Cameras" value={cameras.data?.length ?? 0} icon="camera" tone="primary" />
       </div>
 
       <div className="mb-6 grid gap-6 lg:grid-cols-2">
-        {cameras.data
-          ?.filter((camera) => camera.enabled)
-          .map((camera) => (
-            <LiveCamera key={camera.id} cameraId={camera.id} name={camera.name} />
-          ))}
+        {enabled.map((camera) => (
+          <LiveCamera key={camera.id} cameraId={camera.id} name={camera.name} />
+        ))}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <h2 className="mb-3 font-medium">Recent incidents</h2>
+          <h2 className="mb-3 font-semibold">Recent incidents</h2>
           {recent.error && <Notice>{recent.error}</Notice>}
           {recent.loading && !recent.data ? (
             <Loading />
@@ -42,14 +75,16 @@ export default function Dashboard() {
                 <li key={incident.id}>
                   <Link
                     to={`/incidents/${incident.id}`}
-                    className="flex flex-wrap items-center justify-between gap-2 py-3 hover:bg-surface-muted"
+                    className="-mx-2 flex items-center gap-4 rounded-md px-2 py-3 transition hover:bg-surface-muted"
                   >
-                    <span>
-                      <span className="block font-medium">
+                    <IncidentIcon type={incident.type} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold">
                         {typeLabel(incident.type)} - {incident.camera_name}
                       </span>
-                      <span className="block text-sm text-text-muted">
-                        {personLabel(incident.person_name)} - {formatTime(incident.detected_at)}
+                      <span className="block truncate text-sm text-text-muted">
+                        {personLabel(incident.person_name)} - {formatTime(incident.detected_at)} (
+                        {timeAgo(incident.detected_at)})
                       </span>
                     </span>
                     <StatusBadge status={incident.status} />
@@ -63,21 +98,22 @@ export default function Dashboard() {
         </Card>
 
         <Card>
-          <h2 className="mb-3 font-medium">Cameras</h2>
+          <h2 className="mb-3 font-semibold">Cameras</h2>
           {cameras.error && <Notice>{cameras.error}</Notice>}
           {cameras.data?.length ? (
             <ul className="space-y-3">
               {cameras.data.map((camera) => (
-                <li key={camera.id} className="flex items-center justify-between gap-2">
-                  <span>
-                    <span className="block font-medium">{camera.name}</span>
-                    <span className="block text-sm text-text-muted">
-                      {camera.location || camera.source_hint}
+                <li key={camera.id} className="flex items-center gap-3">
+                  <span className="inline-flex size-10 items-center justify-center rounded-md bg-primary-soft text-primary">
+                    <Icon name={camera.mode === "home" ? "home" : "camera"} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{camera.name}</span>
+                    <span className="block truncate text-sm text-text-muted">
+                      {camera.mode === "home" ? "Home security" : "Shop"} - {camera.location || camera.source_hint}
                     </span>
                   </span>
-                  <Badge tone={camera.enabled ? "success" : "neutral"}>
-                    {camera.enabled ? "Enabled" : "Disabled"}
-                  </Badge>
+                  <Badge tone={camera.enabled ? "success" : "neutral"}>{camera.enabled ? "Enabled" : "Disabled"}</Badge>
                 </li>
               ))}
             </ul>
@@ -96,22 +132,29 @@ export default function Dashboard() {
 function Stat({
   label,
   value,
+  icon,
   tone,
 }: {
   label: string;
   value: number;
+  icon: IconName;
   tone: "danger" | "warning" | "success" | "primary";
 }) {
-  const color = {
-    danger: "text-danger",
-    warning: "text-warning",
-    success: "text-success",
-    primary: "text-primary",
+  const style = {
+    danger: "bg-danger-soft text-danger",
+    warning: "bg-warning-soft text-warning",
+    success: "bg-success-soft text-success",
+    primary: "bg-primary-soft text-primary",
   }[tone];
   return (
-    <Card>
-      <p className="text-sm text-text-muted">{label}</p>
-      <p className={`text-2xl font-bold ${color}`}>{value}</p>
+    <Card className="flex items-center justify-between gap-3 transition hover:border-primary/50">
+      <div>
+        <p className="text-sm text-text-muted">{label}</p>
+        <p className="mt-1 text-4xl font-bold tabular-nums">{value}</p>
+      </div>
+      <span className={`inline-flex size-12 items-center justify-center rounded-md ${style}`}>
+        <Icon name={icon} className="size-6" />
+      </span>
     </Card>
   );
 }
