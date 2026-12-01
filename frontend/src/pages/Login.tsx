@@ -17,7 +17,7 @@ export default function Login() {
   return (
     <main className="flex min-h-screen items-center justify-center p-4">
       <Card className="w-full max-w-sm">
-        <h1 className="mb-1 text-xl font-bold">Fall Guard</h1>
+        <h1 className="mb-1 text-xl font-bold">Security Watch</h1>
         <p className="mb-6 text-sm text-text-muted">Sign in to monitor and respond to alerts.</p>
         <form onSubmit={submit} className="space-y-4">
           <Field label="Email">

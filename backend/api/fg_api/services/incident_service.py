@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from fg_api.core.config import get_settings
 from fg_api.models import Camera, Incident, Person, VideoJob
 
-INCIDENT_TYPES = ("fall", "theft")
+INCIDENT_TYPES = ("fall", "theft", "intrusion")
 MAX_SNAPSHOT_BYTES = 5 * 1024 * 1024
 MAX_CLIP_BYTES = 30 * 1024 * 1024
 _JPEG_MAGIC = b"\xff\xd8\xff"

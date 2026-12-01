@@ -42,6 +42,8 @@ class Camera(Base):
     fall_hold_seconds: Mapped[float] = mapped_column(Float, default=3.0)
     # Door/exit area as "x1,y1,x2,y2" fractions of the frame; None = use the frame edges.
     exit_zone: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    # "shop" (shoplifting) or "home" (unknown person leaving with things)
+    mode: Mapped[str] = mapped_column(String(10), default="shop", server_default="shop")
     # Checkout/payment area, same format. Someone who has stood here counts as having paid.
     checkout_zone: Mapped[str | None] = mapped_column(String(60), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
@@ -108,6 +110,7 @@ class VideoJob(Base):
         nullable=True,
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
+    mode: Mapped[str] = mapped_column(String(10), default="shop", server_default="shop")
     # how long receiving, saving and checking the upload took
     upload_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -3,12 +3,13 @@ import { type Camera, type CameraInput, type CameraTestResult, api } from "../se
 import ExitZoneEditor from "../components/ExitZoneEditor";
 import { useAuth } from "../context/auth";
 import { useAction, useLoad } from "../hooks/useApi";
-import { Badge, Button, Card, Empty, Field, Input, Loading, Notice, PageHeader } from "../components/ui";
+import { Badge, Button, Card, Empty, Field, Input, Loading, Notice, PageHeader, Select } from "../components/ui";
 
 const DEFAULTS: CameraInput = {
   name: "",
   location: "",
   enabled: true,
+  mode: "shop",
   sensitivity: 5,
   fall_hold_seconds: 3,
   source: "",
@@ -59,6 +60,15 @@ function CameraForm({
           value={form.source ?? ""}
           onChange={(e) => set("source", e.target.value)}
         />
+      </Field>
+      <Field
+        label="Use"
+        hint="Home security alerts on an unrecognised person leaving with things. Enrol family members under People."
+      >
+        <Select value={form.mode} onChange={(e) => set("mode", e.target.value as CameraInput["mode"])}>
+          <option value="shop">Shop (theft)</option>
+          <option value="home">Home security</option>
+        </Select>
       </Field>
       <Field label={`Sensitivity: ${form.sensitivity}`} hint="Higher catches more falls but raises more false alarms.">
         <input
@@ -116,7 +126,8 @@ function CameraRow({ camera, onChange }: { camera: Camera; onChange: () => void 
             {camera.name} <span className="text-sm text-text-muted">#{camera.id}</span>
           </p>
           <p className="text-sm text-text-muted">
-            {camera.location || "No location"} - {camera.source_hint} - sensitivity {camera.sensitivity} -{" "}
+            {camera.mode === "home" ? "Home security" : "Shop"} - {camera.location || "No location"} -{" "}
+            {camera.source_hint} - sensitivity {camera.sensitivity} -{" "}
             {camera.fall_hold_seconds}s
           </p>
         </div>
@@ -166,7 +177,7 @@ function CameraRow({ camera, onChange }: { camera: Camera; onChange: () => void 
           />
           <p className="mt-2 text-xs text-text-muted">The detector reads these settings when it starts; restart it after changes.</p>
           <ExitZoneEditor camera={camera} onSaved={onChange} field="exit_zone" />
-          <ExitZoneEditor camera={camera} onSaved={onChange} field="checkout_zone" />
+          {camera.mode === "shop" && <ExitZoneEditor camera={camera} onSaved={onChange} field="checkout_zone" />}
         </div>
       )}
     </li>

@@ -1,9 +1,9 @@
-import { type FormEvent, useEffect, useRef } from "react";
-import { type VideoJob, api } from "../services/api";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type CameraMode, type VideoJob, api } from "../services/api";
 import { formatDuration, formatTime, secondsBetween } from "../utils/format";
 import { useAction, useLoad } from "../hooks/useApi";
 import { Link } from "../app/router";
-import { Badge, Button, Card, Empty, Loading, Notice, PageHeader } from "../components/ui";
+import { Badge, Button, Card, Empty, Loading, Notice, PageHeader, Select } from "../components/ui";
 
 const POLL_MS = 2000;
 
@@ -57,7 +57,7 @@ function JobResult({ job }: { job: VideoJob }) {
     );
   }
   if (job.incident_ids.length === 0) {
-    return <Notice tone="success">Analysis finished. No theft or falls were detected in this video.</Notice>;
+    return <Notice tone="success">Analysis finished. No security incidents or falls were detected in this video.</Notice>;
   }
   return (
     <div role="alert" className="rounded-md border-2 border-danger bg-danger-soft p-3 text-danger">
@@ -82,6 +82,7 @@ export default function TestVideos() {
   const jobs = useLoad(() => api.videoJobs(), []);
   const { busy, error, run } = useAction();
   const input = useRef<HTMLInputElement>(null);
+  const [mode, setMode] = useState<CameraMode>("shop");
   const active = jobs.data?.some((j) => j.status === "queued" || j.status === "running") ?? false;
 
   useEffect(() => {
@@ -95,7 +96,7 @@ export default function TestVideos() {
     const file = input.current?.files?.[0];
     if (!file) return;
     void run(async () => {
-      await api.uploadVideo(file);
+      await api.uploadVideo(file, mode);
       if (input.current) input.current.value = "";
       jobs.reload();
     });
@@ -107,11 +108,18 @@ export default function TestVideos() {
       <Card className="mb-6">
         <h2 className="mb-1 font-medium">Upload a video to analyse</h2>
         <p className="mb-3 text-sm text-text-muted">
-          The detector watches the video for people taking items and for falls, and raises an alarm (an incident, with a clip and an
-          email alert) for each one it finds. It takes about as long as the video. Large videos are shrunk for speed.
+          The detector watches the video for falls and for theft (shop) or an unknown person leaving with things (home). Each
+          find is an incident with a clip; one email is sent per video. Analysis takes much longer than the video itself.
         </p>
         <form onSubmit={submit} className="flex flex-wrap items-center gap-3">
           <input ref={input} type="file" required accept="video/*,.mkv" className="text-sm" />
+          <label className="flex items-center gap-2 text-sm">
+            Analyse as
+            <Select value={mode} onChange={(e) => setMode(e.target.value as CameraMode)}>
+              <option value="shop">Shop theft</option>
+              <option value="home">Home security</option>
+            </Select>
+          </label>
           <Button type="submit" variant="primary" disabled={busy}>
             {busy ? "Uploading..." : "Upload and analyse"}
           </Button>
@@ -135,7 +143,8 @@ export default function TestVideos() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="font-medium">{job.filename}</p>
-                    <p className="text-sm text-text-muted">Uploaded {formatTime(job.created_at)}</p>
+                    <p className="text-sm text-text-muted">{job.mode === "home" ? "Home security" : "Shop theft"} - uploaded {formatTime(job.created_at)}
+                    </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <Badge tone={job.status === "done" ? "success" : job.status === "failed" ? "danger" : "warning"}>

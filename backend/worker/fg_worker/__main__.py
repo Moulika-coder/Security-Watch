@@ -83,7 +83,11 @@ def _analyze(args: argparse.Namespace, settings: WorkerSettings, stop: threading
         duration = capture.video_duration(str(args.video))
         client.update_video_job(args.job, status="running", progress=0)
         analysis = service.Analysis(
-            args.job, str(args.video), args.camera or settings.camera_id, duration
+            args.job,
+            str(args.video),
+            args.camera or settings.camera_id,
+            duration,
+            getattr(args, "mode", None) or "",
         )
         service.run_service(settings, stop, analysis)
         if stop.is_set():
@@ -114,6 +118,7 @@ def main() -> int:
     analyze.add_argument("--video", type=Path, required=True)
     analyze.add_argument("--job", type=int, required=True, help="video job id in the API")
     analyze.add_argument("--camera", type=int, help="camera the results are filed under")
+    analyze.add_argument("--mode", choices=("shop", "home"), help="default: the camera's")
     identify = sub.add_parser("identify", help="show who the camera recognises (needs the API)")
     identify.add_argument("--source")
     identify.add_argument("--seconds", type=float, default=15)

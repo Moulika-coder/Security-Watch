@@ -1,4 +1,4 @@
-/** Typed client for the Fall Guard API. Tokens live in memory; the refresh token in sessionStorage. */
+/** Typed client for the Security Watch API. Tokens live in memory; the refresh token in sessionStorage. */
 
 export type Role = "admin" | "operator";
 export type IncidentStatus = "open" | "acknowledged" | "resolved" | "false_alarm";
@@ -46,7 +46,11 @@ export interface Notification {
   created_at: string;
 }
 
+/** "shop": shoplifting. "home": unknown person leaving with things. */
+export type CameraMode = "shop" | "home";
+
 export interface Camera {
+  mode: CameraMode;
   id: number;
   name: string;
   location: string;
@@ -62,6 +66,7 @@ export interface Camera {
 }
 
 export interface CameraInput {
+  mode: CameraMode;
   name: string;
   location: string;
   enabled: boolean;
@@ -88,6 +93,7 @@ export interface VideoJob {
   progress: number;
   error: string;
   camera_id: number | null;
+  mode: CameraMode;
   created_at: string;
   /** Seconds to receive, save and check the upload (null for older uploads). */
   upload_seconds: number | null;
@@ -285,9 +291,10 @@ export const api = {
   },
 
   videoJobs: () => request<VideoJob[]>("/video-jobs"),
-  uploadVideo(file: File) {
+  uploadVideo(file: File, mode: CameraMode) {
     const form = new FormData();
     form.append("file", file, file.name);
+    form.append("mode", mode);
     return request<VideoJob>("/video-jobs", { method: "POST", form });
   },
   deleteVideoJob: (id: number) => request<void>(`/video-jobs/${id}`, { method: "DELETE" }),

@@ -408,3 +408,107 @@ def test_by_default_trolleys_and_unpaid_exits_do_not_alarm(monkeypatch):
         trolley_alarm="off",
     )
     assert thefts == []
+
+
+# --- home security mode ------------------------------------------------------------------------
+
+
+class FakeResolver:
+    def __init__(self, known: bool):
+        self._known = known
+
+    def update(self, frame, tracks, t):
+        pass
+
+    def identity(self, track_id):
+        from fg_worker.vision.faces import Match
+
+        return Match(3, "Asha", 0.9) if self._known else None
+
+    def label_faces(self, frame):
+        return []
+
+
+def run_home(monkeypatch, known=False, carrying=True, analysis=None, mode="home"):
+    """A person carries things (per the vision check) and walks to the door."""
+
+    class HomeClient(FakeClient):
+        def camera_config(self, camera_id):
+            return CameraConfig(camera_id, "Hall", "0", True, 5, 3.0, ZONE, None, mode)
+
+    def fake_run(source, on_result, stop, model_path, process_fps, **kwargs):
+        for step in range(round(SECONDS * 10)):
+            t = step / 10
+            cx = 0.5 if t < 6 else 0.9
+            tracks = [person(cx, [(cx - 0.06, 0.78), (cx + 0.06, 0.78)])]
+            on_result(pipeline.FrameResult(t, FRAME.copy(), tracks))
+
+    asked = {}
+
+    def build_vision(settings, sync, home=False):
+        asked["home"] = home
+        return ScriptedVision([(2.0, "concealed")] if carrying else [])
+
+    monkeypatch.setattr(service, "ApiClient", HomeClient)
+    monkeypatch.setattr(service, "build_resolver", lambda *a, **k: FakeResolver(known))
+    monkeypatch.setattr(service, "build_objects", lambda s: None)
+    monkeypatch.setattr(service, "build_vision", build_vision)
+    monkeypatch.setattr(pipeline, "run", fake_run)
+    service.run_service(
+        WorkerSettings(worker_token="x", preview=False), threading.Event(), analysis
+    )
+    return FakeClient.instance.reports, asked
+
+
+def test_home_mode_unknown_person_leaving_with_things_raises_an_intruder_alert(monkeypatch):
+    reports, asked = run_home(monkeypatch)
+    assert asked["home"] is True
+    assert [r["type"] for r in reports] == ["intrusion"]
+    assert reports[0]["details"] == (
+        "Unknown person leaving through the door with: household items (vision check)"
+    )
+    assert reports[0]["person_id"] is None
+    assert len(FakeClient.instance.clips) == 1
+
+
+def test_home_mode_recognised_family_member_does_not_alarm(monkeypatch):
+    reports, _ = run_home(monkeypatch, known=True)
+    assert reports == []
+
+
+def test_home_mode_empty_handed_visitor_does_not_alarm(monkeypatch):
+    reports, _ = run_home(monkeypatch, carrying=False)
+    assert reports == []
+
+
+def test_uploaded_video_can_be_analysed_as_home_security(monkeypatch):
+    analysis = service.Analysis(
+        job_id=4, path="home.mp4", camera_id=1, duration_s=SECONDS, mode="home"
+    )
+    reports, asked = run_home(monkeypatch, analysis=analysis, mode="shop")  # job mode wins
+    assert asked["home"] is True
+    assert [r["type"] for r in reports] == ["intrusion"]
+    assert reports[0]["video_job_id"] == 4
+    assert reports[0]["details"].startswith("At 0:")
+
+
+def test_home_vision_check_asks_about_carrying(monkeypatch):
+    created = {}
+
+    class Judge(service.OllamaJudge):
+        def __init__(self, url, model, **options):
+            created.update(options)
+            super().__init__(url, model, **options)
+
+        def available(self):
+            return True
+
+        def warm_up(self):
+            pass
+
+    monkeypatch.setattr(service, "OllamaJudge", Judge)
+    detector = service.build_vision(WorkerSettings(worker_token="x"), sync=True, home=True)
+    assert "carrying household items" in created["prompt"]
+    assert (detector._target, detector._trolley) == ("B", None)
+    shop = service.build_vision(WorkerSettings(worker_token="x"), sync=True)
+    assert shop._target == "D"

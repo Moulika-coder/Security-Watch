@@ -44,12 +44,13 @@ def build_incident_message(
     link = f"{public_url.rstrip('/')}/incidents/{incident.id}"
     escalated = escalation_minutes is not None
     prefix = "UNACKNOWLEDGED " if escalated else ""
-    theft = incident.type == "theft"
-    headline, subject = (
-        ("Possible theft (suspicious behaviour, please review)", "POSSIBLE THEFT")
-        if theft
-        else ("Fall detected", "FALL ALERT")
-    )
+    headline, subject = {
+        "theft": ("Possible theft (suspicious behaviour, please review)", "POSSIBLE THEFT"),
+        "intrusion": (
+            "Unknown person leaving home with items (please check now)",
+            "INTRUDER ALERT",
+        ),
+    }.get(incident.type, ("Fall detected", "FALL ALERT"))
 
     lines = [
         headline if not escalated else f"{headline.split(' (')[0]} alert still unacknowledged",
@@ -85,11 +86,11 @@ def build_incident_message(
 
 def build_test_message(*, sender: str) -> EmailMessage:
     msg = EmailMessage()
-    msg["Subject"] = "Fall Guard test email"
+    msg["Subject"] = "Security Watch test email"
     msg["From"] = sender
     msg["To"] = sender
     msg["Date"] = formatdate(localtime=True)
-    msg.set_content("This is a test. Fall alerts will be delivered to this address.")
+    msg.set_content("This is a test. Security alerts will be delivered to this address.")
     return msg
 
 

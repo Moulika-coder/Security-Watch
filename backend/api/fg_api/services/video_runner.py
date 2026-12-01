@@ -44,10 +44,10 @@ class VideoRunner:
 
     # --- process control ------------------------------------------------------------------
 
-    def spawn(self, job_id: int, path: Path, camera_id: int | None) -> subprocess.Popen:
+    def spawn(self, job_id: int, path: Path, camera_id: int | None, mode: str) -> subprocess.Popen:
         settings = get_settings()
         cmd = [sys.executable, "-m", "fg_worker", "analyze", "--video", str(path)]
-        cmd += ["--job", str(job_id)]
+        cmd += ["--job", str(job_id), "--mode", mode]
         if camera_id:
             cmd += ["--camera", str(camera_id)]
         host = "127.0.0.1" if settings.host in ("0.0.0.0", "::") else settings.host
@@ -81,7 +81,7 @@ class VideoRunner:
             target=self._drain, args=(factory,), name="video-runner", daemon=True
         ).start()
 
-    def _next_job(self, factory: sessionmaker[Session]) -> tuple[int, Path, int | None] | None:
+    def _next_job(self, factory: sessionmaker[Session]) -> tuple | None:
         with factory() as db:
             job = db.scalar(
                 select(VideoJob)
@@ -93,7 +93,7 @@ class VideoRunner:
             job.status, job.progress = VideoJobStatus.running, 0
             job.started_at = datetime.now(UTC)
             db.commit()
-            return job.id, video_path(job), job.camera_id
+            return job.id, video_path(job), job.camera_id, job.mode
 
     def _drain(self, factory: sessionmaker[Session]) -> None:
         try:
@@ -103,10 +103,10 @@ class VideoRunner:
                     if nxt is None:
                         self._active = False  # decided under the lock, so a new upload isn't lost
                         return
-                    job_id, path, camera_id = nxt
+                    job_id, path, camera_id, mode = nxt
                     self._job_id = job_id
                 try:
-                    proc = self.spawn(job_id, path, camera_id)
+                    proc = self.spawn(job_id, path, camera_id, mode)
                 except Exception as exc:
                     log.exception("Could not start the analysis for job %s", job_id)
                     self._fail(factory, job_id, f"Could not start the analysis: {exc}"[:300])

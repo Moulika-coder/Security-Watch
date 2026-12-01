@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from fg_api.core.db import get_session_factory
 from fg_api.core.deps import CurrentUser, DbSession, audit
 from fg_api.models import Camera, Incident, VideoJob
-from fg_api.schemas import VideoJobOut
+from fg_api.schemas import Mode, VideoJobOut
 from fg_api.services import video_runner as runner
 
 router = APIRouter(prefix="/video-jobs", tags=["video"])
@@ -55,6 +55,7 @@ def upload_video(
     factory: Annotated[sessionmaker[Session], Depends(get_session_factory)],
     file: Annotated[UploadFile, File()],
     camera_id: Annotated[int | None, Form()] = None,
+    mode: Annotated[Mode | None, Form()] = None,  # default: the camera's mode
 ) -> VideoJobOut:
     name = Path(file.filename or "video").name[:200] or "video"
     ext = Path(name).suffix.lower()
@@ -90,6 +91,7 @@ def upload_video(
         filename=name,
         stored_file=stored,
         camera_id=camera.id,
+        mode=mode or camera.mode,
         created_by_id=user.id,
         # from the first byte of the request until the file was saved and verified
         upload_seconds=round(time.perf_counter() - request.state.received_at, 2),

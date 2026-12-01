@@ -17,6 +17,12 @@ from fg_worker.preview import ALARM_SHOW_S, PreviewWindow, draw_alarm, draw_face
 from fg_worker.recorder import ClipRecorder
 from fg_worker.vision.faces import FaceEngine, FaceGallery
 from fg_worker.vision.fall import FallDetector, FallEvent
+from fg_worker.vision.home import (
+    CARRYING_ANSWER,
+    HOME_PROMPT,
+    VISION_ITEMS,
+    HomeGuard,
+)
 from fg_worker.vision.identity import IdentityResolver
 from fg_worker.vision.items import ItemTheftDetector, parse_zone
 from fg_worker.vision.objects import ObjectEngine
@@ -26,7 +32,7 @@ from fg_worker.vision.theft import TheftDetector
 
 log = logging.getLogger("fg_worker")
 
-ALARM_LABELS = {"fall": "fall alarm", "theft": "possible theft"}
+ALARM_LABELS = {"fall": "fall alarm", "theft": "possible theft", "intrusion": "intruder alert"}
 OBJECT_EVERY = 3  # run the object detector on every Nth processed frame
 FACE_LABEL_EVERY_S = 0.25
 CONFIG_RETRY_S = 5.0
@@ -170,17 +176,21 @@ class Analysis:
     path: str
     camera_id: int
     duration_s: float = 0.0
+    mode: str = ""  # "shop" / "home"; empty = the camera's mode
 
 
 def _clock(seconds: float) -> str:
     return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
 
 
-def build_vision(settings: WorkerSettings, sync: bool) -> SceneTheftDetector | None:
+def build_vision(
+    settings: WorkerSettings, sync: bool, home: bool = False
+) -> SceneTheftDetector | None:
     """The local vision model is optional: without Ollama the other detectors still run."""
     if not (settings.theft_detection and settings.vision_theft):
         return None
-    judge = OllamaJudge(settings.ollama_url, settings.vision_model)
+    prompt = {"prompt": HOME_PROMPT} if home else {}
+    judge = OllamaJudge(settings.ollama_url, settings.vision_model, **prompt)
     if not judge.available():
         log.warning(
             "Vision theft check disabled: Ollama model %s not available at %s",
@@ -201,6 +211,8 @@ def build_vision(settings: WorkerSettings, sync: bool) -> SceneTheftDetector | N
         confirm_frames=settings.vision_confirm_frames,
         confirm_gap_s=settings.vision_confirm_gap_s,
         sync=sync,
+        # at home the question is whether they carry things; there are no trolleys
+        **({"target": CARRYING_ANSWER, "trolley": None} if home else {}),
     )
 
 
@@ -230,7 +242,15 @@ def run_service(
         detector = FallDetector(config.sensitivity, config.fall_hold_seconds)
         resolver = build_resolver(settings, client, stop)
         objects = build_objects(settings)
-        vision = build_vision(settings, sync=analysis is not None)
+        home = ((analysis.mode if analysis else "") or config.mode) == "home"
+        log.info("Mode: %s", "home security" if home else "shop")
+        sync = analysis is not None
+        if home:
+            vision = build_vision(settings, sync=sync, home=True)
+            if not resolver:
+                log.warning("Face recognition is off: everyone counts as unknown")
+        else:
+            vision = build_vision(settings, sync=sync)
         triggers = {t.strip() for t in settings.theft_triggers.lower().split(",")}
         carry_s = (settings.theft_carry_alarm_seconds or None) if "carry" in triggers else None
         # an uploaded video has its own layout, so the camera's exit zone does not apply
@@ -238,22 +258,24 @@ def run_service(
         items = (
             ItemTheftDetector(
                 exit_zone,
-                carry_s,
-                alarm_on_exit="exit" in triggers,
-                alarm_on_bag="bag" in triggers,
+                None if home else carry_s,
+                # at home the items detector only supplies evidence of things taken
+                alarm_on_exit=not home and "exit" in triggers,
+                alarm_on_bag=not home and "bag" in triggers,
             )
             if objects
             else None
         )
+        guard = HomeGuard(exit_zone, edge_only=analysis is None) if home else None
         gestures = (
             TheftDetector(config.sensitivity)
-            if settings.theft_detection and settings.theft_gesture_alerts
+            if settings.theft_detection and settings.theft_gesture_alerts and not home
             else None
         )
         zone = parse_zone(exit_zone)
         checkout_zone = None if analysis else config.checkout_zone
         # who has paid / leaves without paying (not meaningful for an uploaded video)
-        use_payment = settings.payment_rules and not analysis
+        use_payment = settings.payment_rules and not analysis and not home
         payment = PaymentTracker(checkout_zone, exit_zone) if use_payment else None
         if payment and settings.trolley_alarm == "exit" and not payment.can_detect_unpaid_exit:
             log.info("Set the exit AND checkout zones on the camera to catch unpaid exits")
@@ -263,7 +285,7 @@ def run_service(
         flagged: dict[int, str] = {}  # track id -> incident kind that flagged them
         # drives the red banner on the dashboard's live view and in recordings
         alarm: dict = {"until": 0.0, "who": "", "label": ""}
-        cache: dict = {"objects": [], "n": 0, "faces": [], "faces_t": -1e9}
+        cache: dict = {"objects": [], "n": 0, "faces": [], "faces_t": -1e9, "seen": {}}
 
         def person_labels(result: pipeline.FrameResult) -> dict[int, str]:
             """Names for recognised people; everyone else is marked UNKNOWN."""
@@ -280,8 +302,13 @@ def run_service(
             return labels
 
         def report(
-            result: pipeline.FrameResult, track_id: int | None, kind: str, details: str = ""
+            result: pipeline.FrameResult,
+            track_id: int | None,
+            kind: str,
+            details: str = "",
+            shot: pipeline.FrameResult | None = None,
         ) -> None:
+            """`shot`: frame for the snapshot, when the person has already left."""
             if kind == "theft" and track_id is not None and payment and payment.is_paid(track_id):
                 log.info("Ignoring a theft alert for track %s: they already paid", track_id)
                 return
@@ -293,8 +320,9 @@ def run_service(
             log.info("%s: %s %s", label.capitalize(), who, details)
             if track_id is not None:
                 flagged[track_id] = kind
+            seen_in = shot or result
             image = draw.annotate(
-                result.frame, result.tracks, frozenset(flagged), person_labels(result)
+                seen_in.frame, seen_in.tracks, frozenset(flagged), person_labels(seen_in)
             )
             ok, jpeg = cv2.imencode(".jpg", image)
             if ok:
@@ -330,8 +358,24 @@ def run_service(
                 image = draw_faces(image, cache["faces"])
             return image
 
+        def handle_intruders(result: pipeline.FrameResult, events: list) -> None:
+            for event in events:
+                how = {
+                    "exit_zone": "through the door",
+                    "left_view": "out of view",
+                    "video_ended": "(seen until the video ended)",
+                }[event.reason]
+                text = f"Unknown person leaving {how} with: {', '.join(event.items)}"
+                if event.reason == "video_ended":
+                    text = f"Unknown person with: {', '.join(event.items)} {how}"
+                shot = cache["seen"].get(event.track_id)
+                report(result, event.track_id, "intrusion", text, shot)
+
         def handle_vision(result: pipeline.FrameResult, events: list) -> None:
             for seen in events:
+                if guard:  # home: the answer means "carrying things"
+                    guard.mark_carrying(seen.track_id, VISION_ITEMS)
+                    continue
                 if seen.kind == "trolley":
                     if settings.trolley_alarm == "immediate":
                         text = "A vision check saw them put products into a trolley or basket"
@@ -345,8 +389,12 @@ def run_service(
         def on_result(result: pipeline.FrameResult) -> None:
             t = result.timestamp_s
             height, width = result.frame.shape[:2]
+            cache["last"] = result
             if resolver:
                 resolver.update(result.frame, result.tracks, t)
+            if guard:
+                for track in result.tracks:
+                    cache["seen"][track.id] = result
             check_falls(result)
             if gestures:
                 for gesture in gestures.update(result.tracks, t, (width, height)):
@@ -378,8 +426,14 @@ def run_service(
                         pass
 
             if vision:
-                cache["last"] = result
                 handle_vision(result, vision.update(result.tracks, result.frame, t))
+            if guard:
+                if items:
+                    for track in result.tracks:
+                        for label in items.taken_by(track.id):
+                            guard.mark_carrying(track.id, label)
+                known = [tr.id for tr in result.tracks if resolver and resolver.identity(tr.id)]
+                handle_intruders(result, guard.update(result.tracks, t, known))
             if payment:
                 for unpaid in payment.update(result.tracks, t):
                     text = "Left through the exit without paying (products in a trolley or basket)"
@@ -419,6 +473,8 @@ def run_service(
         )
         if vision and "last" in cache:  # judge anything still unconfirmed when the video ends
             handle_vision(cache["last"], vision.flush())
+        if guard and analysis and "last" in cache:
+            handle_intruders(cache["last"], guard.finish(cache["last"].timestamp_s))
     finally:
         if publisher:
             publisher.close()

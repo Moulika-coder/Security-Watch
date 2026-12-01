@@ -58,8 +58,11 @@ def crop_person(frame: np.ndarray, track: Track) -> np.ndarray | None:
 class OllamaJudge:
     """Classifies a crop with a local Ollama vision model; returns "A".."E" or None."""
 
-    def __init__(self, url: str, model: str, timeout_s: float = 300.0) -> None:
+    def __init__(
+        self, url: str, model: str, timeout_s: float = 300.0, prompt: str = PROMPT
+    ) -> None:
         self._url = url.rstrip("/")
+        self._prompt = prompt
         self._model = model
         self._http = httpx.Client(timeout=timeout_s)
 
@@ -85,7 +88,7 @@ class OllamaJudge:
             return None
         text = self._generate(
             {
-                "prompt": PROMPT,
+                "prompt": self._prompt,
                 "images": [base64.b64encode(jpg.tobytes()).decode()],
                 "options": {"temperature": 0, "num_predict": 4},
             }
@@ -143,7 +146,12 @@ class SceneTheftDetector:
         cooldown_s: float = 60.0,
         min_height_px: int = 90,
         sync: bool = True,
+        target: str = BAG_ANSWER,
+        trolley: str | None = TROLLEY_ANSWER,
     ) -> None:
+        """`target` is the answer that raises an event (after confirmation)."""
+        self._target = target
+        self._trolley = trolley
         self._judge = judge
         self._interval = interval_s
         self._needed = max(hits_needed, 1)
@@ -240,7 +248,7 @@ class SceneTheftDetector:
         if first is None:
             return []
         answers = [first]
-        if first == BAG_ANSWER:
+        if first == self._target:
             hits = 1
             for index, crop in enumerate(crops[1:], start=1):
                 remaining = len(crops) - index
@@ -249,7 +257,7 @@ class SceneTheftDetector:
                 answer = self._judge.classify(crop)
                 if answer is not None:
                     answers.append(answer)
-                    hits += answer == BAG_ANSWER
+                    hits += answer == self._target
         return answers
 
     def _loop(self) -> None:
@@ -264,12 +272,14 @@ class SceneTheftDetector:
             return []
         self._history[track_id].extend(answers)
         seen = "".join(answers)
-        if answers[0] == TROLLEY_ANSWER:
+        if self._trolley and answers[0] == self._trolley:
             if t < self._trolley_quiet.get(track_id, -1e9):
                 return []
             self._trolley_quiet[track_id] = t + self._cooldown
             return [SceneEvent(track_id, t, seen, "trolley")]
-        if answers.count(BAG_ANSWER) >= self._needed and t >= self._quiet_until.get(track_id, -1e9):
+        if answers.count(self._target) >= self._needed and t >= self._quiet_until.get(
+            track_id, -1e9
+        ):
             self._quiet_until[track_id] = t + self._cooldown
             return [SceneEvent(track_id, t, seen)]
         return []

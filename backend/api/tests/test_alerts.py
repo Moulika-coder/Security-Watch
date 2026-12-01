@@ -269,7 +269,7 @@ def test_test_email_sends_to_saved_recipients(client, admin_headers, smtp):
     set_recipients(client, admin_headers, "a@example.com")
     res = client.post(f"{SETTINGS}/test-email", headers=admin_headers)
     assert res.status_code == 200 and res.json() == {"sent_to": 1}
-    assert smtp.sent[0][0]["Subject"] == "Fall Guard test email"
+    assert smtp.sent[0][0]["Subject"] == "Security Watch test email"
 
 
 def test_test_email_error_cases(client, admin_headers, operator_headers, smtp, monkeypatch):

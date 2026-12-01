@@ -49,7 +49,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Fall Guard API", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Security Watch API", version="0.1.0", lifespan=lifespan)
     app.add_middleware(ArrivalTimeMiddleware)
     app.include_router(api_v1)
     _serve_web(app, get_settings().web_dist)

@@ -12,7 +12,7 @@ import numpy as np
 
 from fg_worker.vision.faces import DetectedFace, Match
 
-WINDOW = "Fall Guard - camera preview"
+WINDOW = "Security Watch - camera preview"
 ALARM_SHOW_S = 10.0
 _GREEN, _ORANGE, _RED, _WHITE = (0, 200, 0), (0, 165, 255), (0, 0, 230), (255, 255, 255)
 

@@ -74,6 +74,9 @@ def _check_zone(value: str | None) -> str | None:
 ExitZone = Annotated[str | None, AfterValidator(_check_zone)]
 
 
+Mode = Literal["shop", "home"]
+
+
 class CameraBase(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     location: str = Field(default="", max_length=120)
@@ -82,6 +85,7 @@ class CameraBase(BaseModel):
     fall_hold_seconds: float = Field(default=3.0, ge=1.0, le=30.0)
     exit_zone: ExitZone = None
     checkout_zone: ExitZone = None
+    mode: Mode = "shop"
 
 
 class CameraCreate(CameraBase):
@@ -95,6 +99,7 @@ class CameraUpdate(BaseModel):
     sensitivity: int | None = Field(default=None, ge=1, le=10)
     fall_hold_seconds: float | None = Field(default=None, ge=1.0, le=30.0)
     source: str | None = Field(default=None, min_length=1, max_length=500)
+    mode: Mode | None = None
     exit_zone: ExitZone = None
     checkout_zone: ExitZone = None
 
@@ -140,6 +145,7 @@ class VideoJobOut(ORMModel):
     progress: int
     error: str
     camera_id: int | None
+    mode: str
     created_at: datetime
     upload_seconds: float | None
     started_at: datetime | None
@@ -216,6 +222,7 @@ class WorkerCameraConfig(BaseModel):
     fall_hold_seconds: float
     exit_zone: str | None = None
     checkout_zone: str | None = None
+    mode: str = "shop"
 
 
 # --- app settings ---

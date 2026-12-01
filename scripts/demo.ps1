@@ -103,7 +103,7 @@ try {
     }
 
     Write-Host ""
-    Write-Host "Fall Guard is running at $url" -ForegroundColor Green
+    Write-Host "Security Watch is running at $url" -ForegroundColor Green
     if ($setup.LOGIN_EMAIL) {
         Write-Host "First-run login:  $($setup.LOGIN_EMAIL)   password: $($setup.LOGIN_PASSWORD)" -ForegroundColor Green
         Write-Host "(shown once - save it, then change it under Settings)"

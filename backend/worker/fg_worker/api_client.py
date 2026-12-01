@@ -17,10 +17,11 @@ class CameraConfig:
     fall_hold_seconds: float
     exit_zone: str | None = None
     checkout_zone: str | None = None
+    mode: str = "shop"  # "shop" or "home"
 
 
 class ApiClient:
-    """Talks to the Fall Guard API using the shared worker token."""
+    """Talks to the Security Watch API using the shared worker token."""
 
     def __init__(
         self, base_url: str, token: str, client: httpx.Client | None = None, timeout: float = 15.0

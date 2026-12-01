@@ -18,7 +18,7 @@ type ZoneField = "exit_zone" | "checkout_zone";
 const ZONES: Record<ZoneField, { title: string; help: string; label: string; box: string; tag: string }> = {
   exit_zone: {
     title: "Exit zone",
-    help: "Drag a box over the door or exit. Someone who has unpaid goods and walks into this box raises a possible-theft alert.",
+    help: "Drag a box over the door or exit. Shop: someone with unpaid goods walking into it is flagged. Home: an unknown person walking into it with things raises an intruder alert.",
     label: "EXIT",
     box: "border-cyan-400 bg-cyan-400/20",
     tag: "bg-cyan-400",

@@ -111,6 +111,11 @@ export default function IncidentDetail({ id }: { id: number }) {
               <dt className="text-text-muted">Type</dt>
               <dd>
                 {typeLabel(data.type)}
+                {data.type === "intrusion" && (
+                  <span className="block text-text-muted">
+                    Not matched to any enrolled household member. It could be someone whose face was not seen.
+                  </span>
+                )}
                 {data.type === "theft" && (
                   <span className="block text-text-muted">
                     Suspicious hand-to-waist behaviour, not proof of theft. Please review.

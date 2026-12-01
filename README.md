@@ -1,7 +1,9 @@
-# Fall Guard
+# Security Watch
 
-Open-source (MIT) CCTV fall-detection and alert system. Detects people and falls from a camera,
-recognises enrolled people from a local database, and sends email alerts. Runs natively on Windows.
+Open-source (MIT) CCTV safety and security alert system, running natively on Windows. It detects
+falls, possible shoplifting, and (home mode) unknown people leaving with household items,
+recognises enrolled people from a local database, and sends email alerts. Detections are hints
+for a person to review, not proof.
 
 > Status: Phase 7 (fall detection, incidents, face recognition, email alerts, web interface).
 

@@ -65,6 +65,7 @@ def camera_config(camera_id: int, db: DbSession) -> WorkerCameraConfig:
         fall_hold_seconds=camera.fall_hold_seconds,
         exit_zone=camera.exit_zone,
         checkout_zone=camera.checkout_zone,
+        mode=camera.mode,
     )
 
 

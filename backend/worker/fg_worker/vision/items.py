@@ -114,6 +114,11 @@ class ItemTheftDetector:
     def taken_item_ids(self) -> set[int]:
         return {i for p in self._people.values() for i in p.taken}
 
+    def taken_by(self, track_id: int) -> tuple[str, ...]:
+        """Labels of the items this person has picked up and not put back."""
+        person = self._people.get(track_id)
+        return tuple(person.taken.values()) if person else ()
+
     def items(self) -> list[_Item]:
         return list(self._items.values())
 

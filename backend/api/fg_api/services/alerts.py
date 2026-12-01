@@ -132,7 +132,7 @@ def run_escalation_pass(factory: sessionmaker[Session], now: datetime | None = N
         due = db.scalars(
             select(Incident).where(
                 Incident.status == IncidentStatus.open,
-                Incident.type != "theft",
+                Incident.type.not_in(("theft", "intrusion")),
                 Incident.video_job_id.is_(None),
                 ~Incident.camera_name.startswith("Video: "),  # its video was deleted
                 Incident.escalated_at.is_(None),

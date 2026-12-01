@@ -16,7 +16,8 @@ WATCHED_LABELS = frozenset(
     {
         "bottle", "cup", "wine glass", "bowl", "banana", "apple", "orange", "sandwich", "donut",
         "cake", "book", "cell phone", "laptop", "remote", "keyboard", "mouse", "scissors", "vase",
-        "teddy bear", "clock", "toothbrush", "knife", "fork", "spoon",
+        "teddy bear", "clock", "toothbrush", "knife", "fork", "spoon", "tv", "microwave",
+        "toaster",
     }
 )  # fmt: skip
 

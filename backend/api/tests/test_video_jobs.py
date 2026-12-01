@@ -67,7 +67,7 @@ def test_upload_duration_and_analysis_times_are_recorded(
     assert 0 <= job["upload_seconds"] <= elapsed + 0.01
     assert job["started_at"] is None and job["finished_at"] is None  # still queued
 
-    def spawn(job_id, path, cam):
+    def spawn(job_id, path, cam, mode):
         def finish():
             time.sleep(0.2)
             client.put(
@@ -199,7 +199,7 @@ def test_runner_processes_queued_jobs_one_at_a_time(
     second = upload(client, admin_headers, mp4).json()["id"]
     order = []
 
-    def spawn(job_id, path, cam):
+    def spawn(job_id, path, cam, mode):
         assert path.is_file() and cam == camera_id
         order.append(job_id)
         assert status_of(db_factory, job_id) == "running"

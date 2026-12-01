@@ -70,7 +70,7 @@ export default function Incidents() {
                     <td className="py-3 pr-4">{incident.camera_name}</td>
                     <td className="py-3 pr-4">
                       {personLabel(incident.person_name)}
-                      {incident.type === "theft" && incident.person_unknown && (
+                      {incident.type !== "fall" && incident.person_unknown && (
                         <>
                           {" "}
                           <Badge tone="danger">Unidentified</Badge>

@@ -31,7 +31,7 @@ function Shell({ children }: { children: ReactNode }) {
     <>
       <header className="border-b border-border bg-surface">
         <div className="mx-auto flex max-w-(--layout-content-max) flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2">
-          <span className="font-bold">Fall Guard</span>
+          <span className="font-bold">Security Watch</span>
           <nav aria-label="Main" className="flex flex-1 flex-wrap gap-1">
             {items.map((item) => {
               const current = item.to === "/" ? path === "/" : path.startsWith(item.to);
