@@ -1,43 +1,58 @@
 # Security Watch
 
-Open-source (MIT) CCTV safety and security alert system, running natively on Windows. It detects
-falls, possible shoplifting, and (home mode) unknown people leaving with household items,
-recognises enrolled people from a local database, and sends email alerts. Detections are hints
-for a person to review, not proof.
+Self-hosted camera monitoring for Windows. It watches a webcam, RTSP camera or video file and raises an alert, with a snapshot and a short clip, when it sees:
 
-> Status: Phase 7 (fall detection, incidents, face recognition, email alerts, web interface).
+- **Falls**: a person drops to the floor and stays down.
+- **Shop theft**: someone puts a product into their own bag, backpack, pocket or clothing.
+- **Home intrusion** (home mode): an unknown person, especially at night, masked, or leaving with things.
+
+It can recognise enrolled, consenting people by face, shows live video with name tags, emails alerts (one email per incident, one per uploaded video), and has a web dashboard for reviewing incidents. Everything runs on your own machine, and no video leaves it. MIT licensed.
+
+> Detections are hints for a person to review, not proof, and this is not a certified safety or security system. Expect false alarms and misses.
+
+## How it works
+- **Pose and falls**: MediaPipe pose plus rules (fast drop to horizontal, stays down).
+- **Objects**: MediaPipe EfficientDet finds people, bags and common items.
+- **Local vision model**: for theft and home checks, [Ollama](https://ollama.com) with `gemma3` answers a neutral multiple-choice question about a frame. A theft needs 2 of 3 frames 0.5 s apart to agree. This is slow on CPU (tens of seconds per check).
+- **Faces**: YuNet + SFace; only encrypted face vectors are stored, never photos.
+- **Night**: dark frames are brightened; in home mode an unknown person at night (default 22:00-06:00, or when the picture is dark) or a covered face raises an alert.
+- **Camera modes**: each camera or uploaded video is `shop` or `home`. An optional exit zone marks the door area.
+- **Test videos page**: upload a video, choose the mode, and see incidents with clips plus how long upload and analysis took.
 
 ## Requirements
 - Windows 10/11, Python 3.11+, Node.js LTS, Git
+- Optional, for theft and home checks: Ollama with `ollama pull gemma3`
 
-## Setup
+## Quick start
 ```powershell
-.\scripts\setup.ps1     # venv, dependencies, .env with generated secrets
-.\scripts\start.ps1     # API at http://127.0.0.1:8000  (docs at /docs)
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\scripts\demo.ps1            # add -Preview for a desktop camera window
 ```
-Create the first administrator (prompts for a password, min 10 chars):
-```powershell
-.\.venv\Scripts\python -m fg_api.cli create-admin --email you@example.com
-```
-Edit `.env` (see `.env.example`) to add your SMTP settings (see Email alerts below).
-Then open http://127.0.0.1:8000 and sign in (see Web interface below).
+First run installs dependencies, downloads the models, starts the API, web app and camera worker, creates an admin and prints the one-time password. Keys: **F** simulate a fall, **O** open the app, **Q** stop everything. The app is at http://127.0.0.1:8000.
 
-## Quick start (one command)
-```powershell
-.\scripts\demo.ps1
-```
-Sets up anything missing (first run installs dependencies and downloads the models), starts the API, web app and camera worker, opens the browser, and streams both logs in the window (also saved to `logs\`). On the first run it creates an admin and prints the one-time password. Press **F** to simulate a fall (instant alarm test), **O** to open the app, **Q** to stop everything.
+Manual setup instead: `.\scripts\setup.ps1`, then `.\scripts\start.ps1`, then create an admin with `.\.venv\Scripts\python -m fg_api.cli create-admin --email you@example.com`.
+
+## Settings you will likely change (`.env`, see `.env.example`)
+| Variable | Meaning |
+|---|---|
+| `FG_SMTP_*` | Email server (for Gmail: smtp.gmail.com, 587, an App Password) |
+| `FG_PREVIEW` | Desktop camera window with name tags |
+| `FG_THEFT_DETECTION` | Turn theft detection on or off |
+| `FG_VISION_*` | Local model: name, check interval, confirmation frames |
+| `FG_NIGHT_ALERT`, `FG_NIGHT_HOURS` | Home-mode night alerts, e.g. `22:00-06:00` |
+| `FG_RECORD_CLIPS` | Save a short clip with each incident |
+| `FG_VIDEO_FILE` | Run the worker on a video file instead of a camera |
+
+Alert recipients are set in the app under Settings, then use "test email".
 
 ## Web interface
-`setup.ps1` builds it (needs Node.js); the API serves it at http://127.0.0.1:8000. To rebuild after changes: `cd frontend; npm run build`. For frontend development run `npm run dev` there (proxies `/api` to the running API).
-- **Dashboard**: counts, recent incidents, cameras. A red banner with **Acknowledge** appears on every page the moment a fall is reported (no refresh), and stays until someone acknowledges it.
-- **Alarm sound**: browsers block audio until you click, so press "Alarm sound: off" once per page load to turn it on. Keep a tab open on the monitoring machine.
-- **Incidents**: filter, open one to see the snapshot, who it was (marked not verified), email delivery attempts, and acknowledge / resolve / mark false alarm.
-- **People** (admins): add a person with the consent box, then take photos with the webcam or upload files. Photos stay in the browser tab until saved and are never stored; only the face vector is.
-- **Cameras** and **Settings** (admins): cameras, alert recipients, reminder delay, face threshold, test email, users, your password. Operators can view everything else and handle incidents.
-- Light or dark follows your system setting. All colours, sizes and radii come from `packages/design-tokens/tokens.json`.
-- You stay signed in for the browser tab (refresh token in tab storage); closing the tab signs you out.
-Not covered yet: the detector's online/offline status (the worker has no heartbeat), and the UI is not translated.
+Built by `setup.ps1` (needs Node.js) and served by the API. Rebuild with `cd frontend; npm run build`, or `npm run dev` for development.
+- **Dashboard**: counts, recent incidents, live camera.
+- **Incidents**: filter, open one for snapshot, clip, details, email attempts; acknowledge, resolve or mark false alarm.
+- **Test videos**: upload and analyse recorded footage.
+- **People** (admins): add a person with the consent box, then add photos. Photos are never stored.
+- **Cameras** and **Settings** (admins): cameras, mode, exit zone, recipients, face threshold, users, password.
+- Dark theme by default with a light toggle. Design values come from `packages/design-tokens/tokens.json`.
 
 ## Pose model
 The worker needs MediaPipe's pose model in `models/` (gitignored):
@@ -61,7 +76,7 @@ Invoke-WebRequest "$zoo/face_recognition_sface/face_recognition_sface_2021dec.on
 Without them the worker still detects falls, it just reports "unknown person".
 
 ## Enrolling people
-Admins manage people through the API (the UI comes later):
+Admins can use the People page, or the API:
 1. `POST /api/v1/people` with `{"name": "Asha", "consent": true}`. Enrolment is refused unless consent is recorded.
 2. `POST /api/v1/people/{id}/faces` with 1-10 clear, single-face photos (multipart field `photos`; up to 20 samples per person). **The photos are never saved**, only an encrypted face vector per photo.
 3. Check it: `python -m fg_worker identify --seconds 15` prints who the camera sees and the similarity scores.
@@ -82,7 +97,7 @@ When a fall happens, the incident names the person if the worker had already rec
 2. Set who gets alerts: `PUT /api/v1/settings` with `{"alert_recipients": ["you@example.com"], "escalation_minutes": 5}` (admin only).
 3. Prove it works: `POST /api/v1/settings/test-email` (admin only) sends a test message and reports the exact SMTP error if it fails.
 
-Every confirmed fall emails all recipients with the camera, time, who it was (marked "not verified" when a name is given), a link, and the snapshot. Recipients are hidden from each other. If nobody acknowledges within `escalation_minutes` (default 5, `0` turns it off), one **UNACKNOWLEDGED** reminder is sent. Each attempt, including failures and skips, is listed at `GET /api/v1/incidents/{id}/notifications`. A failed send is retried 3 times and never blocks fall reporting.
+Every confirmed incident emails all recipients with the camera, time, who it was (marked "not verified" when a name is given), a link, and the snapshot. Recipients are hidden from each other. If nobody acknowledges within `escalation_minutes` (default 5, `0` turns it off), one **UNACKNOWLEDGED** reminder is sent (falls only; theft and intrusion send a single email). Each attempt, including failures and skips, is listed at `GET /api/v1/incidents/{id}/notifications`. A failed send is retried 3 times and never blocks fall reporting.
 
 ## Live updates
 `WS /api/v1/ws/events`: after connecting, send `{"token": "<access token>"}` as the first message (it is kept out of URLs and logs). You get `{"type": "ready"}`, then `incident_created` and `incident_updated` events carrying the incident. The connection stays open until the browser closes it, so the UI should reconnect and refetch the list when it drops.
@@ -97,9 +112,9 @@ cd frontend; npm test
 ## Layout
 - `backend/` - everything Python (run from the repo root so `.env`, `data/`, `models/` resolve)
   - `api/fg_api/` - FastAPI service: `routers/` (HTTP), `services/` (alerts, incidents, faces, email, live events), `core/` (config, db, security, deps), `models.py`, `schemas.py`; plus `migrations/` and `tests/`
-  - `worker/fg_worker/` - camera worker: `capture.py`, `vision/` (pose, tracker, fall rules, faces, identity), `pipeline.py`, `service.py`, `api_client.py`; plus `tests/`
+  - `worker/fg_worker/` - camera worker: `capture.py`, `vision/` (pose, tracker, fall rules, faces, objects, theft, home, scene model, low light), `pipeline.py`, `service.py`, `api_client.py`; plus `tests/`
   - `pyproject.toml`, `alembic.ini` - packaging, test and migration config
-- `frontend/` - React app: `src/app` (App, router), `pages/`, `components/`, `services/` (API client, live socket, alarm), `context/`, `hooks/`, `utils/`, `styles/`
+- `frontend/` - React app: `src/app` (App, router), `pages/`, `components/`, `services/` (API client, live socket), `context/`, `hooks/`, `utils/`, `styles/`
 - `packages/design-tokens` - single source of design values (`tokens.json` -> `tokens.css`)
 
 ## Privacy and limits
@@ -112,3 +127,5 @@ small, turned away, dark, or blurred are often missed. Accuracy on other people'
 CCTV-quality video has not been measured. Treat names in alerts as unverified.
 
 This is an assistive tool, not a certified safety or medical alarm.
+
+Theft and home detection depend on a general-purpose local vision model and cannot recognise valuables such as gold, cash or diamonds. Night footage needs a camera that sees in the dark (infrared). Neither mode has been validated on large amounts of real footage.
